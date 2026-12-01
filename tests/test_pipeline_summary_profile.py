@@ -133,3 +133,32 @@ def test_end_session_runs_the_whole_pipeline() -> None:
     assert d is not None
     # the profile that existed when summarizing is recorded as context
     assert first.profile_items[0].id in d.context_item_ids
+
+
+def test_superseded_profile_version_is_retired_and_its_text_removed() -> None:
+    mg = make_memory_graph()
+    t1 = mg.add_turn(U, "s1", "user", "I love hiking")
+    (f1,) = mg.extract_facts([t1.id])
+    (v1,) = mg.update_profile(U, [f1.id])
+    t2 = mg.add_turn(U, "s2", "user", "I enjoy chess")
+    (f2,) = mg.extract_facts([t2.id])
+    (v2,) = mg.update_profile(U, [f2.id])
+    assert mg.read_text(v1) is None and mg.text_store.get(v1.store_key) is None
+    assert mg.graph.marked("retired", [v1.id, v2.id]) == {v1.id}
+    assert mg.read_text(v2) == "I love hiking; I enjoy chess"  # current version is complete
+
+
+def test_fact_less_turns_are_not_reprocessed() -> None:
+    from forgetsafe.pipeline.extractor import pending_source_ids
+    from forgetsafe.testing.fake_llm import FakeLLM
+
+    llm = FakeLLM()
+    mg = make_memory_graph(llm=llm)
+    turn = mg.add_turn(U, "s1", "user", "The weather is nice.")
+    assert pending_source_ids(mg, U, "s1") == [turn.id]
+    mg.end_session(U, "s1")
+    calls = len(llm.calls)
+    assert pending_source_ids(mg, U, "s1") == []
+    mg.end_session(U, "s1")
+    extract_calls = [c for c in llm.calls[calls:] if c.task in ("extract_facts", "ner")]
+    assert extract_calls == []

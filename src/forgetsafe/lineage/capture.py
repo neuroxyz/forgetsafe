@@ -122,8 +122,10 @@ class DerivationBuilder:
         model_id: str | None,
         params: Mapping[str, Any],
         operator_version: str,
+        transient: bool = False,
     ) -> None:
         """Collect the derivation's metadata; nothing is written until exit."""
+        self._transient = transient
         self._graph = graph
         self._operator = operator
         self._inputs = _ids(inputs)
@@ -199,6 +201,10 @@ class DerivationBuilder:
         self._rollback.clear()
 
     def _commit(self) -> None:
+        if self._transient:
+            if self._outputs:
+                raise LineageError("a transient derivation cannot have outputs")
+            return
         if not self._outputs:
             raise LineageError("a derivation must register at least one output")
         d = Derivation(
@@ -212,6 +218,9 @@ class DerivationBuilder:
             params=self._params,
         )
         with self._graph.engine.begin() as conn:
+            users = {(o.tenant_id, o.user_id) for o in self._outputs}
+            # Same transaction as the insert, so a forget cannot slip in between check and write.
+            self._graph._guard(conn, users, self._inputs + self._context)
             for out in self._outputs:
                 self._graph._insert_item(conn, out)
             self._graph._insert_derivation(conn, d)

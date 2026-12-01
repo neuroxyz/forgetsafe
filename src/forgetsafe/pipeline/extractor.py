@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 _M = TypeVar("_M", bound=BaseModel)
 EXTRACT_VERSION = "1"
+FACTS_EXTRACTED = "facts_extracted"
 PII_TYPES = ("email", "phone", "address", "health", "financial")
 
 _PII_PATTERNS: dict[str, re.Pattern[str]] = {
@@ -114,8 +115,13 @@ def pending_source_ids(mg: MemoryGraph, user_id: str, session_id: str) -> list[s
         kinds=[ItemKind.RAW_TURN, ItemKind.TOOL_OUTPUT, ItemKind.DOCUMENT],
     )
     items = [i for i in items if i.origin is not Origin.ASSISTANT]
-    done = mg.graph.inputs_consumed(Operator.EXTRACT_FACTS, [i.id for i in items])
-    return [i.id for i in items if i.id not in done]
+    ids = [i.id for i in items]
+    # Sources that yielded no facts have no derivation, so a durable mark records
+    # that they were already looked at and must not be sent to the model again.
+    done = mg.graph.inputs_consumed(Operator.EXTRACT_FACTS, ids) | mg.graph.marked(
+        FACTS_EXTRACTED, ids
+    )
+    return [i for i in ids if i not in done]
 
 
 def extract_facts(
@@ -181,9 +187,11 @@ def _extract_one(mg: MemoryGraph, turn_id: str, context_ids: list[str]) -> list[
                 raise _NoFacts
     except _NoFacts:
         mg.graph.add_subjects(turn.id, turn_tags)
+        mg.graph.mark(turn.id, FACTS_EXTRACTED)
         return []
     union = _merge_tags(turn_tags + [t for f in facts for t in f.subjects])
     mg.graph.add_subjects(turn.id, union)
+    mg.graph.mark(turn.id, FACTS_EXTRACTED)
     for fact in facts:
         mg.index_item(fact)
     return facts

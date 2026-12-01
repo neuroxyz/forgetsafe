@@ -496,3 +496,99 @@ def test_derive_complete_records_prompt_items_as_context(g: LineageGraph) -> Non
     assert got.input_item_ids == [a.id] and set(got.context_item_ids) == {a.id, seen.id}
     # the context edge makes `seen` an ancestor even though it was never an input
     assert out.id in g.descendants([seen.id])
+
+
+def test_marks_and_content_update_and_subject_replace(g: LineageGraph) -> None:
+    from forgetsafe.lineage.model import SubjectType
+
+    a = raw(g)
+    assert g.marked("m", [a.id]) == set()
+    g.mark(a.id, "m")
+    g.mark(a.id, "m")  # idempotent
+    assert g.marked("m", [a.id, new_ulid()]) == {a.id}
+    g.set_item_content(a.id, "b" * 64, ItemStatus.REDERIVED)
+    got = g.get_item(a.id)
+    assert got is not None and got.content_hash == "b" * 64 and got.status is ItemStatus.REDERIVED
+    t1, t2 = make_subject(g, "t", "topic", "x"), make_subject(g, "t", "person", "y")
+    g.add_subjects(a.id, [t1])
+    g.replace_subjects(a.id, [t2])
+    got = g.get_item(a.id)
+    assert got is not None and [s.value_hash for s in got.subjects] == [t2.value_hash]
+    assert g.find_by_subject("t", "u", SubjectType.PERSON, t2.value_hash) == [a.id]
+    assert g.find_by_subject("t", "u", SubjectType.TOPIC, t1.value_hash) == []
+    g.tombstone([a.id], "r")
+    assert g.find_by_subject("t", "u", SubjectType.PERSON, t2.value_hash) == []
+
+
+def test_transient_derivation_writes_nothing_but_still_tracks_context(g: LineageGraph) -> None:
+    from forgetsafe.pipeline.llm import Completion, Message
+
+    a = raw(g)
+
+    class Stub:
+        model_id = "s"
+
+        def complete(self, messages: object, **p: object) -> Completion:
+            return Completion("x", (a.id,), "s")
+
+    with g.derive("custom", transient=True) as d:
+        out = d.complete(Stub(), [Message("user", "q")])
+    assert out.text == "x" and d.derivation is None
+    with pytest.raises(LineageError):
+        with g.derive("custom", transient=True) as d2:
+            d2.output(
+                make_item(
+                    g,
+                    kind="fact",
+                    tenant_id="t",
+                    user_id="u",
+                    content="c",
+                    store="s",
+                    store_key="k",
+                )
+            )
+
+
+def test_commit_guard_rejects_forgotten_sources_and_running_forgets(g: LineageGraph) -> None:
+    from sqlalchemy import insert
+
+    from forgetsafe.lineage.graph import (
+        ACTIVE_FORGET,
+        ForgetInProgress,
+        ForgottenInputError,
+        forget_requests_t,
+    )
+    from forgetsafe.lineage.model import utcnow
+
+    a = raw(g)
+    g.tombstone([a.id], "r")
+    out = make_item(
+        g, kind="fact", tenant_id="t", user_id="u", content="c", store="s", store_key="k"
+    )
+    with pytest.raises(ForgottenInputError):
+        with g.derive("custom", inputs=[a]) as d:
+            d.output(out)
+    assert g.get_item(out.id) is None
+    with g.engine.begin() as c:
+        c.execute(
+            insert(forget_requests_t).values(
+                request_id="R1",
+                tenant_id="t",
+                user_id="u",
+                scope_kind="user",
+                requested_by="x",
+                reason="other",
+                status="running",
+                seeds=[],
+                meta={},
+                created_at=utcnow(),
+                updated_at=utcnow(),
+            )
+        )
+    with pytest.raises(ForgetInProgress):
+        raw(g)
+    token = ACTIVE_FORGET.set("R1")  # the running request itself may write
+    try:
+        assert raw(g) is not None
+    finally:
+        ACTIVE_FORGET.reset(token)

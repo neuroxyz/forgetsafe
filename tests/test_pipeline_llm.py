@@ -179,3 +179,29 @@ def test_sentence_transformer_embedder_needs_extra() -> None:
             SentenceTransformerEmbedder()
     else:  # pragma: no cover
         pytest.skip("sentence-transformers installed; would download a model")
+
+
+def test_sentence_transformer_embedder_with_a_stand_in_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exercise the wrapper without downloading a model by injecting a tiny stand-in."""
+    import sys
+    import types
+
+    class _Model:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def get_sentence_embedding_dimension(self) -> int:
+            return 3
+
+        def encode(self, texts: list[str], convert_to_numpy: bool = True) -> np.ndarray[Any, Any]:
+            return np.array([[len(t), 1.0, 0.0] for t in texts])
+
+    mod = types.ModuleType("sentence_transformers")
+    mod.SentenceTransformer = _Model  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "sentence_transformers", mod)
+    emb = SentenceTransformerEmbedder("tiny")
+    out = emb.embed(["ab", "abcd"])
+    assert emb.dim == 3 and emb.model_id == "tiny" and isinstance(emb, Embedder)
+    assert [v.dtype for v in out] == [np.float32, np.float32] and out[1][0] == 4.0

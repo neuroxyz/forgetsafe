@@ -8,6 +8,7 @@ from __future__ import annotations
 import enum
 from collections import deque
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
@@ -58,6 +59,18 @@ _CHUNK = 500
 
 class LineageError(Exception):
     """Raised for inconsistent lineage; messages carry ids only."""
+
+
+class ForgottenInputError(LineageError):
+    """A derivation tried to use an item that has been forgotten."""
+
+
+class ForgetInProgress(LineageError):
+    """A forget request is running (or interrupted) for this user; resume or wait."""
+
+
+# Set while a forget request executes so its own writes pass the commit guard.
+ACTIVE_FORGET: ContextVar[str | None] = ContextVar("forgetsafe_active_forget", default=None)
 
 
 class _UTCDateTime(TypeDecorator[datetime]):
@@ -177,6 +190,46 @@ secrets_t = Table(
 )
 
 
+forget_requests_t = Table(
+    "forget_requests",
+    metadata,
+    Column("request_id", String(64), primary_key=True),
+    Column("tenant_id", String(128), nullable=False),
+    Column("user_id", String(128), nullable=False),
+    Column("scope_kind", String(32), nullable=False),
+    Column("requested_by", String(128), nullable=False),
+    Column("reason", String(32), nullable=False),
+    # planned -> running -> completed | completed_pending ; dry runs stay planned
+    Column("status", String(24), nullable=False),
+    Column("seeds", JSON, nullable=False),
+    Column("meta", JSON, nullable=False),
+    Column("created_at", _UTCDateTime, nullable=False),
+    Column("updated_at", _UTCDateTime, nullable=False),
+    Index("ix_forget_requests_user", "tenant_id", "user_id", "status"),
+)
+
+forget_steps_t = Table(
+    "forget_steps",
+    metadata,
+    Column("request_id", String(64), ForeignKey("forget_requests.request_id"), primary_key=True),
+    Column("idx", Integer, primary_key=True),
+    Column("phase", String(24), nullable=False),
+    Column("action", String(24), nullable=False),
+    Column("item_id", String(26), nullable=False),
+    Column("kind", String(32), nullable=False),
+    Column("store", String(64), nullable=False),
+    Column("status", String(16), nullable=False),
+    Column("result", JSON, nullable=False),
+)
+
+item_marks_t = Table(
+    "item_marks",
+    metadata,
+    Column("item_id", String(26), ForeignKey("items.id"), primary_key=True),
+    Column("mark", String(32), primary_key=True),
+)
+
+
 class DescendantClass(str, enum.Enum):
     """How a descendant relates to the forget set."""
 
@@ -284,7 +337,31 @@ class LineageGraph:
     def add_item(self, item: MemoryItem) -> None:
         """Persist one item and its subject tags."""
         with self.engine.begin() as conn:
+            self._guard(conn, {(item.tenant_id, item.user_id)}, ())
             self._insert_item(conn, item)
+
+    def _guard(
+        self, conn: Connection, users: set[tuple[str, str]], source_ids: Sequence[str]
+    ) -> None:
+        """Refuse writes that would undermine a forget; runs inside the writing transaction."""
+        owner = ACTIVE_FORGET.get()
+        for tenant, user in users:
+            q = select(forget_requests_t.c.request_id).where(
+                forget_requests_t.c.tenant_id == tenant,
+                forget_requests_t.c.user_id == user,
+                forget_requests_t.c.status == "running",
+            )
+            if owner is not None:
+                q = q.where(forget_requests_t.c.request_id != owner)
+            if conn.execute(q).first() is not None:
+                raise ForgetInProgress("a forget request is running for this user; resume or wait")
+        ids = list(dict.fromkeys(source_ids))
+        for chunk in _chunks(ids):
+            hit = conn.execute(
+                select(tombstones_t.c.item_id).where(tombstones_t.c.item_id.in_(chunk))
+            ).first()
+            if hit is not None:
+                raise ForgottenInputError(f"item {hit[0]} was forgotten and cannot be a source")
 
     def _insert_item(self, conn: Connection, item: MemoryItem) -> None:
         conn.execute(
@@ -437,6 +514,80 @@ class LineageGraph:
                 out.update(r[0] for r in conn.execute(q))
         return out
 
+    def mark(self, item_id: str, mark: str) -> None:
+        """Record a durable per-item flag (idempotent)."""
+        with self.engine.begin() as conn:
+            if (
+                conn.execute(
+                    select(item_marks_t.c.item_id).where(
+                        item_marks_t.c.item_id == item_id, item_marks_t.c.mark == mark
+                    )
+                ).first()
+                is None
+            ):
+                conn.execute(item_marks_t.insert().values(item_id=item_id, mark=mark))
+
+    def marked(self, mark: str, item_ids: Iterable[str]) -> set[str]:
+        """Return which of ``item_ids`` carry ``mark``."""
+        ids = list(dict.fromkeys(item_ids))
+        out: set[str] = set()
+        with self.engine.connect() as conn:
+            for chunk in _chunks(ids):
+                out.update(
+                    r[0]
+                    for r in conn.execute(
+                        select(item_marks_t.c.item_id).where(
+                            item_marks_t.c.mark == mark, item_marks_t.c.item_id.in_(chunk)
+                        )
+                    )
+                )
+        return out
+
+    def set_item_content(self, item_id: str, content_hash: str, status: ItemStatus) -> None:
+        """Update an item whose stored text was rewritten in place."""
+        with self.engine.begin() as conn:
+            conn.execute(
+                items_t.update()
+                .where(items_t.c.id == item_id)
+                .values(content_hash=content_hash, status=status.value)
+            )
+
+    def replace_subjects(self, item_id: str, subjects: Iterable[SubjectTag]) -> None:
+        """Replace all subject tags of an item."""
+        with self.engine.begin() as conn:
+            conn.execute(subjects_t.delete().where(subjects_t.c.item_id == item_id))
+            rows = [
+                {
+                    "item_id": item_id,
+                    "type": t.type.value,
+                    "value_hash": t.value_hash,
+                    "confidence": t.confidence,
+                }
+                for t in subjects
+            ]
+            if rows:
+                conn.execute(subjects_t.insert(), rows)
+
+    def find_by_subject(
+        self, tenant_id: str, user_id: str, type: SubjectType, value_hash: str
+    ) -> list[str]:
+        """Ids of the user's live items carrying a subject tag, oldest first."""
+        q = (
+            select(items_t.c.id)
+            .join(subjects_t, subjects_t.c.item_id == items_t.c.id)
+            .where(
+                items_t.c.tenant_id == tenant_id,
+                items_t.c.user_id == user_id,
+                items_t.c.status != ItemStatus.TOMBSTONED.value,
+                subjects_t.c.type == type.value,
+                subjects_t.c.value_hash == value_hash,
+            )
+            .order_by(items_t.c.created_at, items_t.c.id)
+            .distinct()
+        )
+        with self.engine.connect() as conn:
+            return [r[0] for r in conn.execute(q)]
+
     def set_status(self, item_ids: Iterable[str], status: ItemStatus) -> None:
         """Set the lifecycle status of items (idempotent)."""
         ids = list(item_ids)
@@ -517,8 +668,14 @@ class LineageGraph:
         model_id: str | None = None,
         params: Mapping[str, Any] | None = None,
         operator_version: str = "1",
+        transient: bool = False,
     ) -> DerivationBuilder:
-        """Start recording a derivation; use as ``with graph.derive(...) as d``."""
+        """Start recording a derivation; use as ``with graph.derive(...) as d``.
+
+        A ``transient`` derivation still routes model calls through ``d.complete``
+        (so the prompt rule holds) but writes nothing: for calls whose result is not
+        stored, such as a dry-run classifier.
+        """
         from forgetsafe.lineage.capture import DerivationBuilder
 
         return DerivationBuilder(
@@ -529,6 +686,7 @@ class LineageGraph:
             model_id=model_id,
             params=params or {},
             operator_version=operator_version,
+            transient=transient,
         )
 
     def _insert_derivation(self, conn: Connection, d: Derivation) -> None:

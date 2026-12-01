@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 PROFILE_FIELDS = ("preferences", "relationships", "facts")
 PROFILE_VERSION = "1"
+RETIRED = "retired"
 _PREFERENCE = re.compile(r"\b(like|love|prefer|enjoy|hate|dislike|favou?rite)s?\b", re.I)
 
 
@@ -96,15 +97,19 @@ def update_profile(mg: MemoryGraph, user_id: str, fact_ids: Sequence[str]) -> li
             value = d.complete(mg.llm, pb.build()).text.strip()
             if not value:
                 raise PipelineError("model returned an empty profile field")
-            created.append(
-                mg.emit(
-                    d,
-                    kind=ItemKind.PROFILE,
-                    text=value,
-                    user_id=user_id,
-                    session_id=None,
-                    origin=Origin.ASSISTANT,
-                    origin_ref=field,
-                )
+            new_item = mg.emit(
+                d,
+                kind=ItemKind.PROFILE,
+                text=value,
+                user_id=user_id,
+                session_id=None,
+                origin=Origin.ASSISTANT,
+                origin_ref=field,
             )
+            created.append(new_item)
+        if prev is not None:
+            # Only the newest version is ever read. Keeping the old text would keep
+            # data nobody needs, and forgetting would have to rederive a dead item.
+            mg.graph.mark(prev.id, RETIRED)
+            mg.text_store.delete(prev.store_key)
     return created
