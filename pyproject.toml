@@ -17,10 +17,13 @@ classifiers = [
   "Typing :: Typed",
 ]
 
+[project.scripts]
+forgetsafe = "forgetsafe.server.cli:app"
+
 [project.optional-dependencies]
 faiss = ["faiss-cpu"]
 chroma = ["chromadb"]
-qdrant = ["qdrant-client"]
+qdrant = ["qdrant-client>=1.16,<1.19"]
 pgvector = ["pgvector", "psycopg[binary]"]
 st = ["sentence-transformers"]
 server = ["fastapi", "uvicorn", "typer"]
@@ -28,7 +31,7 @@ mem0 = ["mem0ai"]
 letta = ["letta"]
 langgraph = ["langgraph"]
 all = ["forgetsafe[faiss,chroma,qdrant,pgvector,st,server,mem0,letta,langgraph]"]
-dev = ["pytest", "pytest-asyncio", "hypothesis", "ruff", "mypy", "coverage"]
+dev = ["pytest", "pytest-asyncio", "hypothesis", "ruff", "mypy", "coverage", "httpx"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/forgetsafe"]
@@ -54,5 +57,5 @@ python_version = "3.10"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["rapidfuzz", "rapidfuzz.*", "faiss", "chromadb", "chromadb.*", "qdrant_client", "qdrant_client.*", "pgvector", "pgvector.*", "psycopg", "psycopg.*", "sentence_transformers"]
+module = ["fastapi", "fastapi.*", "uvicorn", "typer", "rapidfuzz", "rapidfuzz.*", "faiss", "chromadb", "chromadb.*", "qdrant_client", "qdrant_client.*", "pgvector", "pgvector.*", "psycopg", "psycopg.*", "sentence_transformers"]
 ignore_missing_imports = true
