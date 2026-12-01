@@ -1,25 +1,12 @@
-"""Public API placeholders; the engine lands in later phases."""
+"""Public API of ForgetSafe."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
+from forgetsafe.forget.execute import ForgetResult, confirm, forget, resume
+from forgetsafe.forget.resolve import ForgetReason, ForgetRequest
 from forgetsafe.pipeline.memory import MemoryGraph
-
-
-@dataclass(frozen=True)
-class ForgetRequest:
-    """A request to remove a user's data, with dry-run on by default."""
-
-    tenant_id: str
-    user_id: str
-    dry_run: bool = True
-
-
-def forget(graph: MemoryGraph, request: ForgetRequest) -> Any:
-    """Execute a forget request against a memory graph."""
-    raise NotImplementedError("forget engine is not implemented yet")
 
 
 def verify(graph: MemoryGraph, request_id: str) -> Any:
@@ -27,4 +14,13 @@ def verify(graph: MemoryGraph, request_id: str) -> Any:
     raise NotImplementedError("verification is not implemented yet")
 
 
-__all__ = ["ForgetRequest", "MemoryGraph", "forget", "verify"]
+__all__ = [
+    "ForgetReason",
+    "ForgetRequest",
+    "ForgetResult",
+    "MemoryGraph",
+    "confirm",
+    "forget",
+    "resume",
+    "verify",
+]

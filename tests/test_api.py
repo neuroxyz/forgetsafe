@@ -1,7 +1,8 @@
 import pytest
 
 import forgetsafe
-from forgetsafe import ForgetRequest, MemoryGraph, forget, verify
+from forgetsafe import ForgetRequest, MemoryGraph, verify
+from forgetsafe.forget.resolve import UserScope
 from forgetsafe.testing.fixtures import make_memory_graph
 
 
@@ -10,16 +11,14 @@ def test_import_and_version() -> None:
 
 
 def test_request_defaults_to_dry_run() -> None:
-    assert ForgetRequest(tenant_id="t", user_id="u").dry_run is True
+    req = ForgetRequest(tenant_id="t", user_id="u", scope=UserScope())
+    assert req.dry_run is True and req.reason.value == "other"
 
 
 def test_memory_graph_constructs() -> None:
     assert isinstance(make_memory_graph(), MemoryGraph)
 
 
-def test_forget_and_verify_not_yet_implemented() -> None:
-    graph = make_memory_graph()
+def test_verify_not_yet_implemented() -> None:
     with pytest.raises(NotImplementedError):
-        forget(graph, ForgetRequest(tenant_id="t", user_id="u"))
-    with pytest.raises(NotImplementedError):
-        verify(graph, "req")
+        verify(make_memory_graph(), "req")
