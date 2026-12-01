@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "forgetsafe"
-version = "0.0.1"
+version = "0.1.0"
 description = "Lineage-complete deletion for AI agent memory, with verifiable deletion certificates."
 readme = "README.md"
 license = "MIT"
@@ -12,7 +12,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["pydantic>=2", "numpy", "sqlalchemy>=2", "rapidfuzz>=3", "cryptography>=42"]
 classifiers = [
-  "Development Status :: 1 - Planning",
+  "Development Status :: 4 - Beta",
   "Programming Language :: Python :: 3",
   "Typing :: Typed",
 ]
@@ -33,7 +33,7 @@ letta = ["letta>=0.16,<0.17; python_version >= '3.11'", "asyncpg; python_version
 langgraph = ["langgraph"]
 all = ["forgetsafe[faiss,chroma,qdrant,pgvector,st,server,mem0,letta,langgraph]"]
 bench = ["matplotlib"]
-docs = ["mkdocs-material", "mkdocstrings[python]"]
+docs = ["mkdocs-material", "mkdocstrings[python]", "pymdown-extensions<12"]
 dev = ["pytest", "pytest-asyncio", "hypothesis", "ruff", "mypy", "coverage", "httpx"]
 
 [tool.hatch.build.targets.wheel]
