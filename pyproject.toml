@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "forgetsafe"
+version = "0.0.1"
+description = "Lineage-complete deletion for AI agent memory, with verifiable deletion certificates."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2", "numpy", "sqlalchemy>=2"]
+classifiers = [
+  "Development Status :: 1 - Planning",
+  "Programming Language :: Python :: 3",
+  "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+faiss = ["faiss-cpu"]
+chroma = ["chromadb"]
+qdrant = ["qdrant-client"]
+pgvector = ["pgvector", "psycopg[binary]"]
+st = ["sentence-transformers"]
+server = ["fastapi", "uvicorn", "typer"]
+mem0 = ["mem0ai"]
+letta = ["letta"]
+langgraph = ["langgraph"]
+all = ["forgetsafe[faiss,chroma,qdrant,pgvector,st,server,mem0,letta,langgraph]"]
+dev = ["pytest", "pytest-asyncio", "hypothesis", "ruff", "mypy", "coverage"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/forgetsafe"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+files = ["src", "tests"]
