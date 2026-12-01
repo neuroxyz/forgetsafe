@@ -6,7 +6,7 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from forgetsafe.lineage.model import ItemKind, MemoryItem, Operator, Origin, SubjectType
+from forgetsafe.lineage.model import ItemKind, ItemStatus, MemoryItem, Operator, Origin, SubjectType
 from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.pipeline.llm import PromptBuilder
 
@@ -113,3 +113,49 @@ def update_profile(mg: MemoryGraph, user_id: str, fact_ids: Sequence[str]) -> li
             mg.graph.mark(prev.id, RETIRED)
             mg.text_store.delete(prev.store_key)
     return created
+
+
+def rederive_field(
+    mg: MemoryGraph,
+    user_id: str,
+    field: str,
+    fact_ids: Sequence[str],
+    *,
+    item_id: str,
+    extra_params: dict[str, object],
+) -> MemoryItem | None:
+    """Rebuild one profile field from exactly ``fact_ids``, with no previous version.
+
+    Used after a forget: the old versions may carry forgotten data, so the field is
+    regenerated from the facts that remain. Returns ``None`` if none are readable.
+    """
+    facts = [f for f in mg.graph.get_items(fact_ids).values() if mg.read_text(f) is not None]
+    if not facts:
+        return None
+    with mg.graph.derive(
+        Operator.UPDATE_PROFILE,
+        inputs=facts,
+        params={"field": field, **extra_params},
+        operator_version=PROFILE_VERSION,
+    ) as d:
+        pb = PromptBuilder(
+            f"profile_field:{field}", f"Write the user's {field} entry from the facts below."
+        )
+        for fact in facts:
+            text = mg.read_text(fact)
+            assert text is not None
+            pb.add_item("fact", fact.id, text)
+        value = d.complete(mg.llm, pb.build()).text.strip()
+        if not value:
+            raise PipelineError("model returned an empty profile field")
+        return mg.emit(
+            d,
+            kind=ItemKind.PROFILE,
+            text=value,
+            user_id=user_id,
+            session_id=None,
+            origin=Origin.ASSISTANT,
+            origin_ref=field,
+            item_id=item_id,
+            status=ItemStatus.REDERIVED,
+        )

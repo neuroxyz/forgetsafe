@@ -200,4 +200,6 @@ def test_no_code_calls_complete_without_going_through_capture() -> None:
                 through_capture += 1
             elif rel not in _RAW_CALL_ALLOWED_FILES:
                 pytest.fail(f"{rel}:{node.lineno} calls .complete() on {name!r} outside capture")
-    assert through_capture == 5  # extract, ner, summarize, profile, answer
+    assert (
+        through_capture >= 5
+    )  # extract, ner, summarize, profile, answer, ...; others are rejected above

@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import threading
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from forgetsafe.lineage.capture import DerivationBuilder, make_item, record_item
-from forgetsafe.lineage.graph import LineageGraph
-from forgetsafe.lineage.model import ItemKind, MemoryItem, Origin, SubjectTag
+from forgetsafe.lineage.graph import ForgetInProgress, LineageGraph
+from forgetsafe.lineage.model import ItemKind, ItemStatus, MemoryItem, Origin, SubjectTag, new_ulid
 from forgetsafe.pipeline import extractor, profile, retrieval, summarizer
 from forgetsafe.pipeline.embedder import Embedder, index_item
 from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.pipeline.llm import LLM
-from forgetsafe.stores.base import TextStore, VectorStore
+from forgetsafe.stores.base import Store, TextStore, VectorStore
 
 if TYPE_CHECKING:
     pass
@@ -58,6 +60,49 @@ class MemoryGraph:
         self.tenant_id = tenant_id
         self.index_kinds = tuple(index_kinds)
         self.graph = LineageGraph(graph_db_url)
+        self.lock_timeout = 30.0
+        self._stores: dict[str, Store] = {
+            text_store.name: text_store,
+            vector_store.name: vector_store,
+        }
+        self._locks: dict[tuple[str, str], threading.RLock] = {}
+        self._locks_mutex = threading.Lock()
+
+    # ----- stores and writer safety ---------------------------------------------------
+
+    def register_store(self, store: Store) -> None:
+        """Make another physical store known so forgetting can reach it."""
+        self._stores[store.name] = store
+
+    def store_for(self, name: str) -> Store | None:
+        """Return the registered store called ``name``, if any."""
+        return self._stores.get(name)
+
+    def stores(self) -> dict[str, Store]:
+        """Return all registered stores by name."""
+        return dict(self._stores)
+
+    @contextmanager
+    def guard(self, user_id: str) -> Iterator[None]:
+        """Serialize writers for one user; a forget holds this for its whole run.
+
+        Waits up to ``lock_timeout`` seconds, then fails cleanly instead of risking a
+        derivation from items that are being forgotten.
+        """
+        with self._locks_mutex:
+            lock = self._locks.setdefault((self.tenant_id, user_id), threading.RLock())
+        if not lock.acquire(timeout=self.lock_timeout):
+            raise ForgetInProgress("a forget request is running for this user; retry later")
+        try:
+            yield
+        finally:
+            lock.release()
+
+    def _user_of(self, item_id: str) -> str:
+        item = self.graph.get_item(item_id)
+        if item is None:
+            raise PipelineError(f"item {item_id} is unknown")
+        return item.user_id
 
     # ----- reading -----------------------------------------------------------------
 
@@ -83,8 +128,18 @@ class MemoryGraph:
         origin: Origin,
         origin_ref: str | None,
     ) -> MemoryItem:
-        from forgetsafe.lineage.model import new_ulid
+        with self.guard(user_id):
+            return self._add_raw_locked(kind, user_id, session_id, text, origin, origin_ref)
 
+    def _add_raw_locked(
+        self,
+        kind: ItemKind,
+        user_id: str,
+        session_id: str,
+        text: str,
+        origin: Origin,
+        origin_ref: str | None,
+    ) -> MemoryItem:
         item_id = new_ulid()
         item = record_item(
             self.graph,
@@ -126,7 +181,10 @@ class MemoryGraph:
         origin = origin or _ROLES[role]
         if not derived_from:
             return self._add_raw(ItemKind.RAW_TURN, user_id, session_id, text, origin, origin_ref)
-        with self.graph.derive("custom", inputs=list(derived_from), params={"step": "turn"}) as d:
+        with (
+            self.guard(user_id),
+            self.graph.derive("custom", inputs=list(derived_from), params={"step": "turn"}) as d,
+        ):
             item = self.emit(
                 d,
                 kind=ItemKind.RAW_TURN,
@@ -169,6 +227,8 @@ class MemoryGraph:
         origin_ref: str | None = None,
         subjects: Sequence[SubjectTag] = (),
         hash_content: str | None = None,
+        item_id: str | None = None,
+        status: ItemStatus = ItemStatus.LIVE,
     ) -> MemoryItem:
         """Create a derived text item as an output of ``d`` and write its text.
 
@@ -177,9 +237,7 @@ class MemoryGraph:
         replaces the text as the thing hashed into ``content_hash`` (used by caches, so
         they can be found by query hash without storing the query).
         """
-        from forgetsafe.lineage.model import new_ulid
-
-        item_id = new_ulid()
+        item_id = item_id or new_ulid()
         item = make_item(
             self.graph,
             kind=kind,
@@ -193,6 +251,7 @@ class MemoryGraph:
             origin=origin,
             origin_ref=origin_ref,
             subjects=subjects,
+            status=status,
         )
         d.output(item)
         d.on_rollback(lambda: self.text_store.delete(item_id))
@@ -201,7 +260,8 @@ class MemoryGraph:
 
     def index_item(self, item: MemoryItem) -> tuple[MemoryItem, MemoryItem]:
         """Embed and index ``item``; see :func:`forgetsafe.pipeline.embedder.index_item`."""
-        return index_item(self, item)
+        with self.guard(item.user_id):
+            return index_item(self, item)
 
     # ----- pipeline steps ----------------------------------------------------------
 
@@ -209,21 +269,28 @@ class MemoryGraph:
         self, turn_ids: Sequence[str], context_ids: Sequence[str] = ()
     ) -> list[MemoryItem]:
         """Extract and index facts from items; see :func:`extractor.extract_facts`."""
-        return extractor.extract_facts(self, list(turn_ids), list(context_ids))
+        out: list[MemoryItem] = []
+        for tid in turn_ids:
+            with self.guard(self._user_of(tid)):
+                out += extractor.extract_facts(self, [tid], list(context_ids))
+        return out
 
     def summarize_session(
         self, user_id: str, session_id: str, inject_ids: Sequence[str] = ()
     ) -> MemoryItem | None:
         """Summarize one session; see :func:`summarizer.summarize_session`."""
-        return summarizer.summarize_session(self, user_id, session_id, inject_ids)
+        with self.guard(user_id):
+            return summarizer.summarize_session(self, user_id, session_id, inject_ids)
 
     def rolling_summary(self, user_id: str, inject_ids: Sequence[str] = ()) -> MemoryItem | None:
         """Summarize across sessions; see :func:`summarizer.rolling_summary`."""
-        return summarizer.rolling_summary(self, user_id, inject_ids)
+        with self.guard(user_id):
+            return summarizer.rolling_summary(self, user_id, inject_ids)
 
     def update_profile(self, user_id: str, fact_ids: Sequence[str]) -> list[MemoryItem]:
         """Fold facts into the profile; see :func:`profile.update_profile`."""
-        return profile.update_profile(self, user_id, fact_ids)
+        with self.guard(user_id):
+            return profile.update_profile(self, user_id, fact_ids)
 
     def get_profile(self, user_id: str) -> dict[str, str]:
         """Return the current profile as ``{field: text}``."""
@@ -235,7 +302,8 @@ class MemoryGraph:
 
     def answer(self, user_id: str, question: str, k: int = 5) -> retrieval.Answer:
         """Answer a question from memory; see :func:`retrieval.answer`."""
-        return retrieval.answer(self, user_id, question, k)
+        with self.guard(user_id):
+            return retrieval.answer(self, user_id, question, k)
 
     def end_session(self, user_id: str, session_id: str) -> SessionResult:
         """Run the consolidation pipeline for a finished session.

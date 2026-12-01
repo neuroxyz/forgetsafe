@@ -96,6 +96,7 @@ class FakeLLM:
             "summarize": self._summarize,
             "profile_field": self._profile_field,
             "answer": self._answer,
+            "classify": self._classify,
         }.get(base)
         if handler is None:
             raise ValueError(f"FakeLLM does not know task {base!r}")
@@ -153,3 +154,37 @@ class FakeLLM:
         if not known:
             return "I don't have that information."
         return "Based on what I remember: " + " | ".join(known)
+
+    @staticmethod
+    def _classify(blocks: list[tuple[str, str, str]]) -> str:
+        stop = {
+            "forget",
+            "everything",
+            "about",
+            "all",
+            "the",
+            "my",
+            "me",
+            "and",
+            "please",
+            "any",
+            "anything",
+            "that",
+            "with",
+            "from",
+            "remove",
+            "delete",
+            "i",
+            "of",
+            "to",
+            "a",
+        }
+        request = " ".join(t for label, _i, t in blocks if label == "request").lower()
+        words = {w for w in re.findall(r"\w+", request) if w not in stop and len(w) >= 2}
+        decisions = []
+        for label, item_id, text in blocks:
+            if label != "candidate":
+                continue
+            hit = bool(words & set(re.findall(r"\w+", text.lower())))
+            decisions.append({"id": item_id, "match": hit, "confidence": 0.9 if hit else 0.2})
+        return json.dumps({"decisions": decisions})

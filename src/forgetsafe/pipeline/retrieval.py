@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from forgetsafe.lineage.capture import make_item
+from forgetsafe.lineage.graph import ForgetInProgress
 from forgetsafe.lineage.model import ItemKind, MemoryItem, Operator, Origin, new_ulid
 from forgetsafe.pipeline.llm import PromptBuilder
 from forgetsafe.pipeline.profile import current_profile_items
@@ -120,18 +121,21 @@ def retrieve(mg: MemoryGraph, user_id: str, query: str, k: int = 5) -> list[Memo
     payload = json.dumps(
         {"ids": [m.item_id for m in memories], "scores": [m.score for m in memories], "n": n_index}
     )
-    with mg.graph.derive(
-        Operator.CACHE, inputs=[sources[m.item_id] for m in memories], params={"k": k}
-    ) as d:
-        mg.emit(
-            d,
-            kind=ItemKind.CACHE_ENTRY,
-            text=payload,
-            user_id=user_id,
-            session_id=None,
-            origin=Origin.ASSISTANT,
-            hash_content=f"{user_id}\x00{k}\x00{query}",
-        )
+    try:
+        with mg.graph.derive(
+            Operator.CACHE, inputs=[sources[m.item_id] for m in memories], params={"k": k}
+        ) as d:
+            mg.emit(
+                d,
+                kind=ItemKind.CACHE_ENTRY,
+                text=payload,
+                user_id=user_id,
+                session_id=None,
+                origin=Origin.ASSISTANT,
+                hash_content=f"{user_id}\x00{k}\x00{query}",
+            )
+    except ForgetInProgress:
+        pass  # reading must keep working during a forget; just skip caching this result
     return memories
 
 

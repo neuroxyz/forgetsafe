@@ -8,12 +8,21 @@ NER call that tags each fact runs inside the same derivation.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from forgetsafe.lineage.capture import make_subject
-from forgetsafe.lineage.model import ItemKind, MemoryItem, Operator, Origin, SubjectTag, SubjectType
+from forgetsafe.lineage.model import (
+    ItemKind,
+    ItemStatus,
+    MemoryItem,
+    Operator,
+    Origin,
+    SubjectTag,
+    SubjectType,
+)
 from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.pipeline.llm import PromptBuilder
 
@@ -139,7 +148,17 @@ def extract_facts(
     return created
 
 
-def _extract_one(mg: MemoryGraph, turn_id: str, context_ids: list[str]) -> list[MemoryItem]:
+def _extract_one(
+    mg: MemoryGraph,
+    turn_id: str,
+    context_ids: list[str],
+    *,
+    fact_ids: Sequence[str] | None = None,
+    index: bool = True,
+    status: ItemStatus = ItemStatus.LIVE,
+    extra_params: dict[str, object] | None = None,
+) -> list[MemoryItem]:
+    """Extract from one source. ``fact_ids`` pins output ids (rederivation) and caps the count."""
     turn = mg.graph.get_item(turn_id)
     text = mg.read_text(turn_id) if turn is not None else None
     if turn is None or text is None:
@@ -150,7 +169,7 @@ def _extract_one(mg: MemoryGraph, turn_id: str, context_ids: list[str]) -> list[
         with mg.graph.derive(
             Operator.EXTRACT_FACTS,
             inputs=[turn],
-            params={"schema": "facts-v1", "ner": "ner-v1"},
+            params={"schema": "facts-v1", "ner": "ner-v1", **(extra_params or {})},
             operator_version=EXTRACT_VERSION,
         ) as d:
             pb = PromptBuilder(
@@ -164,6 +183,8 @@ def _extract_one(mg: MemoryGraph, turn_id: str, context_ids: list[str]) -> list[
                     pb.add_item("known", cid, ctx_text)
             reply = d.complete(mg.llm, pb.build())
             fact_texts = parse_model_json(reply.text, _FactsOut).facts
+            if fact_ids is not None:
+                fact_texts = fact_texts[: len(fact_ids)]
             # Facts only cover first-person sentences; the source can name people
             # elsewhere, and a subject-scope deletion must still find it.
             turn_tags = _ner_tags(mg, d, turn.tenant_id, turn.id, text, text)
@@ -174,6 +195,8 @@ def _extract_one(mg: MemoryGraph, turn_id: str, context_ids: list[str]) -> list[
                 facts.append(
                     mg.emit(
                         d,
+                        item_id=fact_ids[len(facts)] if fact_ids is not None else None,
+                        status=status,
                         kind=ItemKind.FACT,
                         text=ftext,
                         user_id=turn.user_id,
@@ -192,8 +215,9 @@ def _extract_one(mg: MemoryGraph, turn_id: str, context_ids: list[str]) -> list[
     union = _merge_tags(turn_tags + [t for f in facts for t in f.subjects])
     mg.graph.add_subjects(turn.id, union)
     mg.graph.mark(turn.id, FACTS_EXTRACTED)
-    for fact in facts:
-        mg.index_item(fact)
+    if index:
+        for fact in facts:
+            mg.index_item(fact)
     return facts
 
 

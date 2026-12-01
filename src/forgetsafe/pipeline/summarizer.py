@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from forgetsafe.lineage.model import ItemKind, MemoryItem, Operator, Origin
+from forgetsafe.lineage.model import ItemKind, ItemStatus, MemoryItem, Operator, Origin
 from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.pipeline.llm import PromptBuilder
 
@@ -33,11 +33,14 @@ def _run(
     scope: str,
     user_id: str,
     session_id: str | None,
+    item_id: str | None = None,
+    status: ItemStatus = ItemStatus.LIVE,
+    extra_params: dict[str, object] | None = None,
 ) -> MemoryItem:
     with mg.graph.derive(
         Operator.SUMMARIZE,
         inputs=list(sources),
-        params={"scope": scope},
+        params={"scope": scope, **(extra_params or {})},
         operator_version=SUMMARY_VERSION,
     ) as d:
         pb = PromptBuilder("summarize", "Summarize the material below in a few sentences.")
@@ -62,6 +65,8 @@ def _run(
             session_id=session_id,
             origin=Origin.ASSISTANT,
             origin_ref=scope,
+            item_id=item_id,
+            status=status,
         )
 
 
