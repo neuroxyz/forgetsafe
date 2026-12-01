@@ -114,16 +114,22 @@ class OpenAICompatibleLLM:
         req = urllib.request.Request(
             self._url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST"
         )
+        failure: str | None = None
+        text: Any = None
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as resp:  # noqa: S310
                 payload = json.load(resp)
             text = payload["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as exc:
-            raise LLMError(f"model endpoint returned HTTP {exc.code}") from None
+            failure = f"model endpoint returned HTTP {exc.code}"
         except (urllib.error.URLError, TimeoutError, OSError):
-            raise LLMError("model endpoint unreachable") from None
+            failure = "model endpoint unreachable"
         except (KeyError, IndexError, TypeError, ValueError):
-            raise LLMError("model endpoint returned an unexpected response") from None
-        if not isinstance(text, str):
-            raise LLMError("model endpoint returned an unexpected response")
+            failure = "model endpoint returned an unexpected response"
+        if failure is None and not isinstance(text, str):
+            failure = "model endpoint returned an unexpected response"
+        if failure is not None:
+            # Raised outside the except blocks so no response object rides along
+            # in __context__ where a logger could pick it up.
+            raise LLMError(failure)
         return Completion(text, prompt_item_ids(messages), self.model_id)

@@ -5,12 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-
-class MemoryGraph:
-    """Agent memory with lineage tracking (not yet implemented)."""
-
-    def __init__(self) -> None:
-        """Create an empty memory graph."""
+from forgetsafe.pipeline.memory import MemoryGraph
 
 
 @dataclass(frozen=True)
@@ -30,3 +25,6 @@ def forget(graph: MemoryGraph, request: ForgetRequest) -> Any:
 def verify(graph: MemoryGraph, request_id: str) -> Any:
     """Verify a completed deletion by request id."""
     raise NotImplementedError("verification is not implemented yet")
+
+
+__all__ = ["ForgetRequest", "MemoryGraph", "forget", "verify"]

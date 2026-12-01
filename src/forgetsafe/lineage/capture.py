@@ -132,7 +132,7 @@ class DerivationBuilder:
         self._params = dict(params)
         self._version = operator_version
         self._outputs: list[MemoryItem] = []
-        self._rollback: list[Callable[[], None]] = []
+        self._rollback: list[Callable[[], object]] = []
         self.derivation: Derivation | None = None
         self._token: Token[DerivationBuilder | None] | None = None
 
@@ -161,7 +161,7 @@ class DerivationBuilder:
             self._model_id = completion.model_id
         return completion
 
-    def on_rollback(self, callback: Callable[[], None]) -> None:
+    def on_rollback(self, callback: Callable[[], object]) -> None:
         """Run ``callback`` if the derivation is abandoned.
 
         Use it to remove content already written to a store: an item that never
