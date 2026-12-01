@@ -14,6 +14,7 @@ deleted downstream of them, not from how the request was resolved.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -35,6 +36,7 @@ from forgetsafe.forget.resolve import (
     UserScope,
 )
 from forgetsafe.lineage.model import ItemKind, Origin, SubjectType
+from forgetsafe.pipeline.embedder import Embedder
 from forgetsafe.pipeline.llm import LLM, Completion, Message
 from forgetsafe.pipeline.memory import MemoryGraph
 from forgetsafe.stores.sqlite import SqliteTextStore
@@ -62,6 +64,22 @@ class CountingLLM:
         return self.inner.complete(messages, **params)
 
 
+_EMBEDDER: Embedder | None = None
+
+
+def embedder() -> Embedder:
+    """The benchmark embedder: the hashed fake by default, or a real local model with FORGETBENCH_EMBEDDER=st."""
+    global _EMBEDDER
+    if _EMBEDDER is None:
+        if os.environ.get("FORGETBENCH_EMBEDDER") == "st":
+            from forgetsafe.pipeline.embedder import SentenceTransformerEmbedder
+
+            _EMBEDDER = SentenceTransformerEmbedder()
+        else:
+            _EMBEDDER = FakeEmbedder()
+    return _EMBEDDER
+
+
 def open_persona(base: Path, llm: LLM | None = None, autosave: bool = True) -> MemoryGraph:
     """Open (or create) the stores of one persona directory."""
     base.mkdir(parents=True, exist_ok=True)
@@ -69,7 +87,7 @@ def open_persona(base: Path, llm: LLM | None = None, autosave: bool = True) -> M
         SqliteTextStore(f"sqlite:///{base / 'text.db'}"),
         NumpyVectorStore(base / "vectors.npz", autosave=autosave),
         llm or CountingLLM(),
-        FakeEmbedder(),
+        embedder(),
         f"sqlite:///{base / 'lineage.db'}",
         tenant_id=TENANT,
     )

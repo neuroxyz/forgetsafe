@@ -111,10 +111,10 @@ def _vector_store(settings: Settings, tenant_id: str, dim: int) -> VectorStore:
 
         return QdrantVectorStore(f"fs_{tenant_id}", dim, url=settings.qdrant_url)
     if settings.vector == "pgvector":
-        from forgetsafe.stores.vector.pgvector import PgVectorStore
-
         if not settings.pg_url:
             raise ValueError("FORGETSAFE_PG_URL is required for the pgvector store")
+        from forgetsafe.stores.vector.pgvector import PgVectorStore
+
         return PgVectorStore(settings.pg_url, dim, table=f"fs_{tenant_id.replace('-', '_')}")
     raise ValueError(f"unknown vector store {settings.vector!r}")
 
