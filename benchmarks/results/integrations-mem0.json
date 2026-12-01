@@ -1,0 +1,78 @@
+{
+  "library": "mem0",
+  "library_version": "2.2.1",
+  "python": "3.10.12",
+  "secret_length": 9,
+  "variants": {
+    "qdrant-sqlite": {
+      "native": {
+        "certificate": null,
+        "native_deleted_records": 1,
+        "seconds": 0.051,
+        "leak": false,
+        "retention": {
+          "rate": 1.0,
+          "detail": {
+            "tea": true,
+            "chess": true,
+            "walk": true
+          }
+        },
+        "trace": {
+          "exact": true,
+          "casefold": true,
+          "locations": [
+            {
+              "where": "file:history.db",
+              "exact": true,
+              "casefold": true
+            },
+            {
+              "where": "rows:history.db:history",
+              "exact": true,
+              "casefold": true
+            },
+            {
+              "where": "rows:history.db:messages",
+              "exact": true,
+              "casefold": true
+            }
+          ]
+        },
+        "trace_before": true,
+        "trace_forgetsafe_state": {
+          "exact": false,
+          "casefold": false,
+          "locations": []
+        }
+      },
+      "wrapped": {
+        "certificate": {
+          "status": "VERIFIED",
+          "reasons": []
+        },
+        "seconds": 0.622,
+        "leak": false,
+        "retention": {
+          "rate": 1.0,
+          "detail": {
+            "tea": true,
+            "chess": true,
+            "walk": true
+          }
+        },
+        "trace": {
+          "exact": false,
+          "casefold": false,
+          "locations": []
+        },
+        "trace_before": true,
+        "trace_forgetsafe_state": {
+          "exact": false,
+          "casefold": false,
+          "locations": []
+        }
+      }
+    }
+  }
+}

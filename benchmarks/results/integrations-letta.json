@@ -1,0 +1,108 @@
+{
+  "library": "letta",
+  "library_version": "0.16.8",
+  "python": "3.11.13",
+  "secret_length": 9,
+  "variants": {
+    "postgres": {
+      "native": {
+        "certificate": null,
+        "native_deleted_records": {
+          "messages": 4,
+          "blocks": 1,
+          "passages": 1
+        },
+        "seconds": 0.06,
+        "leak": false,
+        "leak_detail": {
+          "archival": false,
+          "core_blocks": false,
+          "messages": false
+        },
+        "core_blocks_after": [
+          "A helpful assistant"
+        ],
+        "retention": {
+          "rate": 0.6666666666666666,
+          "detail": {
+            "tea:archival": true,
+            "tea:core_block": false,
+            "tea:message": true,
+            "chess:archival": true,
+            "chess:core_block": false,
+            "chess:message": true
+          }
+        },
+        "trace": {
+          "exact": true,
+          "casefold": true,
+          "locations": [
+            {
+              "where": "file:base/16384/16529",
+              "exact": true,
+              "casefold": true
+            },
+            {
+              "where": "file:base/16384/17007",
+              "exact": true,
+              "casefold": true
+            },
+            {
+              "where": "file:base/16384/17437",
+              "exact": true,
+              "casefold": true
+            },
+            {
+              "where": "file:pg_wal/000000010000000000000001",
+              "exact": true,
+              "casefold": true
+            }
+          ]
+        },
+        "trace_before": true
+      },
+      "wrapped": {
+        "certificate": {
+          "status": "VERIFIED_WITH_PENDING",
+          "reasons": [
+            "letta: PostgreSQL WAL may retain deleted rows until segments are recycled or archived"
+          ]
+        },
+        "seconds": 1.054,
+        "leak": false,
+        "leak_detail": {
+          "archival": false,
+          "core_blocks": false,
+          "messages": false
+        },
+        "core_blocks_after": [
+          "",
+          "A helpful assistant"
+        ],
+        "retention": {
+          "rate": 0.6666666666666666,
+          "detail": {
+            "tea:archival": true,
+            "tea:core_block": false,
+            "tea:message": true,
+            "chess:archival": true,
+            "chess:core_block": false,
+            "chess:message": true
+          }
+        },
+        "trace": {
+          "exact": true,
+          "casefold": true,
+          "locations": [
+            {
+              "where": "file:pg_wal/000000010000000000000001",
+              "exact": true,
+              "casefold": true
+            }
+          ]
+        },
+        "trace_before": true
+      }
+    }
+  }
+}

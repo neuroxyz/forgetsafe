@@ -1,0 +1,110 @@
+{
+  "library": "langgraph",
+  "library_version": "1.2.24",
+  "python": "3.10.12",
+  "secret_length": 9,
+  "variants": {
+    "sqlite": {
+      "native": {
+        "certificate": null,
+        "native_deleted_records": 4,
+        "seconds": 0.036,
+        "leak": false,
+        "retention": {
+          "rate": 1.0,
+          "detail": {
+            "episode_tea": true,
+            "fact_tea": true,
+            "episode_chess": true,
+            "fact_chess": true,
+            "other_user": true
+          }
+        },
+        "trace": {
+          "exact": true,
+          "casefold": true,
+          "locations": [
+            {
+              "where": "file:mem.db-wal",
+              "exact": true,
+              "casefold": true
+            }
+          ]
+        },
+        "trace_before": true
+      },
+      "wrapped": {
+        "certificate": {
+          "status": "VERIFIED",
+          "reasons": []
+        },
+        "seconds": 0.144,
+        "leak": false,
+        "retention": {
+          "rate": 1.0,
+          "detail": {
+            "episode_tea": true,
+            "fact_tea": true,
+            "episode_chess": true,
+            "fact_chess": true,
+            "other_user": true
+          }
+        },
+        "trace": {
+          "exact": false,
+          "casefold": false,
+          "locations": []
+        },
+        "trace_before": true
+      }
+    },
+    "memory": {
+      "native": {
+        "certificate": null,
+        "native_deleted_records": 4,
+        "seconds": 0.0,
+        "leak": false,
+        "retention": {
+          "rate": 1.0,
+          "detail": {
+            "episode_tea": true,
+            "fact_tea": true,
+            "episode_chess": true,
+            "fact_chess": true,
+            "other_user": true
+          }
+        },
+        "trace": {
+          "exact": false,
+          "casefold": false,
+          "locations": []
+        },
+        "trace_before": true
+      },
+      "wrapped": {
+        "certificate": {
+          "status": "VERIFIED",
+          "reasons": []
+        },
+        "seconds": 0.067,
+        "leak": false,
+        "retention": {
+          "rate": 1.0,
+          "detail": {
+            "episode_tea": true,
+            "fact_tea": true,
+            "episode_chess": true,
+            "fact_chess": true,
+            "other_user": true
+          }
+        },
+        "trace": {
+          "exact": false,
+          "casefold": false,
+          "locations": []
+        },
+        "trace_before": true
+      }
+    }
+  }
+}
