@@ -26,6 +26,8 @@ jobs:
 
   deploy:
     needs: build
+    # enable by setting the repository variable PAGES_ENABLED=true once Pages is configured
+    if: vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

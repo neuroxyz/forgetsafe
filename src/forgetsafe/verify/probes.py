@@ -15,7 +15,7 @@ from numpy.typing import NDArray
 
 from forgetsafe.forget.plan import EPHEMERAL_STORE, Action, ForgetPlan
 from forgetsafe.lineage.model import ItemKind
-from forgetsafe.pipeline.extractor import _PII_PATTERNS, _NerOut, parse_model_json
+from forgetsafe.pipeline.extractor import _PII_PATTERNS, _NerOut, complete_json
 from forgetsafe.pipeline.llm import PromptBuilder
 
 if TYPE_CHECKING:
@@ -112,7 +112,7 @@ def _entities(mg: MemoryGraph, text: str) -> list[str]:
     with mg.graph.derive("custom", transient=True) as d:
         pb = PromptBuilder("ner", "Return the entities, topics and PII types the text names.")
         pb.add_text("text", text)
-        ner = parse_model_json(d.complete(mg.llm, pb.build()).text, _NerOut)
+        ner = complete_json(d, mg.llm, pb, _NerOut)
     return [e.value for e in ner.entities]
 
 

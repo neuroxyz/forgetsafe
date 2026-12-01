@@ -11,7 +11,7 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from forgetsafe.lineage.capture import make_subject
 from forgetsafe.lineage.model import (
@@ -24,7 +24,7 @@ from forgetsafe.lineage.model import (
     SubjectType,
 )
 from forgetsafe.pipeline.errors import PipelineError
-from forgetsafe.pipeline.llm import PromptBuilder
+from forgetsafe.pipeline.llm import JSON_MODE, LLM, PromptBuilder
 
 if TYPE_CHECKING:
     from forgetsafe.lineage.capture import DerivationBuilder
@@ -52,15 +52,39 @@ _PII_PATTERNS: dict[str, re.Pattern[str]] = {
 }
 
 
+_FACT_KEYS = ("text", "sentence", "fact", "statement", "content")
+_PERSON_LABELS = {"person", "people", "name", "human", "individual"}
+
+
 class _FactsOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
     facts: list[str]
 
+    @field_validator("facts", mode="before")
+    @classmethod
+    def _accept_objects(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        out: list[object] = []
+        for item in value:
+            if isinstance(item, dict):
+                texts = [item[k] for k in _FACT_KEYS if isinstance(item.get(k), str)]
+                out.append(texts[0] if texts else item)
+            else:
+                out.append(item)
+        return out
+
 
 class _Entity(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    type: Literal["person", "entity"]
+    type: str
     value: str = Field(min_length=1)
+
+    @field_validator("type")
+    @classmethod
+    def _normalise(cls, value: str) -> Literal["person", "entity"]:
+        # models invent labels such as "location"; only person vs not-person matters here
+        return "person" if value.strip().lower() in _PERSON_LABELS else "entity"
 
 
 class _NerOut(BaseModel):
@@ -68,6 +92,33 @@ class _NerOut(BaseModel):
     entities: list[_Entity] = Field(default_factory=list)
     topics: list[str] = Field(default_factory=list)
     pii: list[str] = Field(default_factory=list)
+
+    @field_validator("entities", mode="before")
+    @classmethod
+    def _flatten_entities(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        out: list[object] = []
+
+        def walk(item: object) -> None:
+            if isinstance(item, dict):
+                out.append(item)
+            elif isinstance(item, str):
+                out.append({"type": "entity", "value": item})
+            elif isinstance(item, list):
+                # ["Name", {"type": ..., "value": ...}]: the object carries the detail
+                details = [sub for sub in item if isinstance(sub, dict)]
+                for sub in details or item:
+                    walk(sub)
+
+        for item in value:
+            walk(item)
+        return out
+
+    @field_validator("topics", "pii", mode="before")
+    @classmethod
+    def _single_to_list(cls, value: object) -> object:
+        return [value] if isinstance(value, str) else value
 
 
 class _NoFacts(Exception):
@@ -84,13 +135,60 @@ def parse_model_json(text: str, model: type[_M]) -> _M:
         body = body.strip("`")
         body = body[4:] if body.lower().startswith("json") else body
     parsed: _M | None = None
-    try:
-        parsed = model.model_validate_json(body.strip())
-    except (ValidationError, ValueError):
-        parsed = None
+    for candidate in (body.strip(), _first_json_object(body)):
+        if not candidate:
+            continue
+        try:
+            parsed = model.model_validate_json(candidate)
+            break
+        except (ValidationError, ValueError):
+            parsed = None
     if parsed is None:
         raise PipelineError("model output did not match the expected schema")
     return parsed
+
+
+def complete_json(
+    d: DerivationBuilder, llm: LLM, pb: PromptBuilder, model: type[_M], attempts: int = 3
+) -> _M:
+    """Call the model in JSON mode and validate the reply, retrying a malformed one.
+
+    Small models sometimes drift from the schema; a retry is a fresh sample. After the last
+    attempt the step fails closed.
+    """
+    for _ in range(attempts):
+        reply = d.complete(llm, pb.build(), **JSON_MODE)
+        try:
+            return parse_model_json(reply.text, model)
+        except PipelineError:
+            continue
+    raise PipelineError("model output did not match the expected schema")
+
+
+def _first_json_object(text: str) -> str:
+    """The first balanced ``{...}`` in ``text``, for replies that wrap JSON in prose."""
+    start = text.find("{")
+    if start < 0:
+        return ""
+    depth, in_string, escaped = 0, False, False
+    for i in range(start, len(text)):
+        ch = text[i]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start : i + 1]
+    return ""
 
 
 def pii_tags(mg: MemoryGraph, text: str, tenant_id: str | None = None) -> list[SubjectTag]:
@@ -181,8 +279,7 @@ def _extract_one(
                 ctx_text = mg.read_text(cid)
                 if ctx_text is not None:
                     pb.add_item("known", cid, ctx_text)
-            reply = d.complete(mg.llm, pb.build())
-            fact_texts = parse_model_json(reply.text, _FactsOut).facts
+            fact_texts = complete_json(d, mg.llm, pb, _FactsOut).facts
             if fact_ids is not None:
                 fact_texts = fact_texts[: len(fact_ids)]
             # Facts only cover first-person sentences; the source can name people
@@ -244,7 +341,7 @@ def _ner_tags(
         pb.add_text("text", text)
     else:
         pb.add_item("text", item_id, text)
-    ner = parse_model_json(d.complete(mg.llm, pb.build()).text, _NerOut)
+    ner = complete_json(d, mg.llm, pb, _NerOut)
     g = mg.graph
     tags = pii_tags(mg, pii_text, tenant_id)
     for e in ner.entities:

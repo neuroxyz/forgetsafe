@@ -272,7 +272,7 @@ def _resolve_natural_language(
     mg: MemoryGraph, request: ForgetRequest, scope: NaturalLanguageScope, policy: ForgetPolicy
 ) -> Resolution:
     from forgetsafe.lineage.capture import make_subject
-    from forgetsafe.pipeline.extractor import _NerOut, parse_model_json
+    from forgetsafe.pipeline.extractor import _NerOut, complete_json
     from forgetsafe.pipeline.retrieval import _search
 
     t, u, g = request.tenant_id, request.user_id, mg.graph
@@ -282,7 +282,7 @@ def _resolve_natural_language(
     with g.derive("custom", transient=True) as d:
         pb = PromptBuilder("ner", "Return the entities, topics and PII types the text names.")
         pb.add_text("text", scope.text)
-        ner = parse_model_json(d.complete(mg.llm, pb.build()).text, _NerOut)
+        ner = complete_json(d, mg.llm, pb, _NerOut)
     wanted: list[tuple[SubjectType, str]] = [
         (SubjectType.PERSON if e.type == "person" else SubjectType.ENTITY, e.value)
         for e in ner.entities
@@ -331,7 +331,7 @@ def _resolve_natural_language(
             pb.add_text("request", scope.text)
             for item_id, text in texts.items():
                 pb.add_item("candidate", item_id, text)
-            out = parse_model_json(d.complete(mg.llm, pb.build()).text, _Decisions)
+            out = complete_json(d, mg.llm, pb, _Decisions)
         decisions = {x.id: x for x in out.decisions if x.id in texts}
 
     items = g.get_items(texts)

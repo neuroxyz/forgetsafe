@@ -222,3 +222,61 @@ def test_pii_regexes() -> None:
     got = {t.value_hash for t in pii_tags(mg, text)}
     assert got == {h(mg, k) for k in ("email", "phone", "address", "financial")}
     assert pii_tags(mg, "nothing here") == []
+
+
+def test_parse_tolerates_wrapping_prose_object_facts_and_invented_entity_types() -> None:
+    from forgetsafe.pipeline.extractor import _NerOut
+
+    wrapped = 'Sure! Here is the result: {"facts": ["a", "b"]} Hope that helps.'
+    assert parse_model_json(wrapped, _FactsOut).facts == ["a", "b"]
+    objects = '{"facts": [{"sentence": "I live in Dhaka"}, {"text": "I like tea", "actor": "user"}, "plain"]}'
+    assert parse_model_json(objects, _FactsOut).facts == ["I live in Dhaka", "I like tea", "plain"]
+    ner = parse_model_json(
+        '{"entities": [{"type": "location", "value": "Dhaka"}, {"type": "Person", "value": "Mira"}]}',
+        _NerOut,
+    )
+    assert [(e.type, e.value) for e in ner.entities] == [("entity", "Dhaka"), ("person", "Mira")]
+    lone = parse_model_json('{"entities": [], "topics": "Pet", "pii": "email"}', _NerOut)
+    assert lone.topics == ["Pet"] and lone.pii == ["email"]
+    braces = '{"facts": ["a } brace", "b"]} trailing {"x": 1}'
+    assert parse_model_json(braces, _FactsOut).facts == ["a } brace", "b"]
+    for bad in ("no json here", '{"facts": [{"nothing": 1}]}', '{"facts": ["a"', '{"facts": "a"}'):
+        with pytest.raises(PipelineError):
+            parse_model_json(bad, _FactsOut)
+
+
+class _FlakyNer(FakeLLM):
+    def __init__(self, bad_calls: int) -> None:
+        super().__init__()
+        self.bad = bad_calls
+
+    def complete(self, messages: Sequence[Message], **params: Any) -> Completion:
+        out = super().complete(messages, **params)
+        if self.calls[-1].task == "ner" and self.bad > 0:
+            self.bad -= 1
+            return Completion('{"entities": "oops"}', out.context_item_ids, out.model_id)
+        return out
+
+
+def test_malformed_replies_are_retried_then_fail_closed() -> None:
+    mg = make_memory_graph(llm=_FlakyNer(bad_calls=2))
+    turn = mg.add_turn(U, S, "user", "I like green tea.")
+    assert [mg.read_text(f) for f in mg.extract_facts([turn.id])] == ["I like green tea"]
+    always = _FlakyNer(bad_calls=10_000)
+    mg2 = make_memory_graph(llm=always)
+    turn2 = mg2.add_turn(U, S, "user", "I like green tea.")
+    with pytest.raises(PipelineError):
+        mg2.extract_facts([turn2.id])
+    assert sum(1 for c in always.calls if c.task == "ner") == 3
+
+
+def test_nested_and_bare_entities_are_accepted() -> None:
+    from forgetsafe.pipeline.extractor import _NerOut
+
+    ner = parse_model_json(
+        '{"entities": [["Zebramark", {"type": "person", "value": "Zebramark"}], "Dhaka"]}', _NerOut
+    )
+    assert [(e.type, e.value) for e in ner.entities] == [
+        ("person", "Zebramark"),
+        ("entity", "Dhaka"),
+    ]

@@ -84,6 +84,9 @@ class PromptBuilder:
         ]
 
 
+JSON_MODE: dict[str, Any] = {"response_format": {"type": "json_object"}}
+
+
 class OpenAICompatibleLLM:
     """Client for any ``/chat/completions`` endpoint (OpenAI, vLLM, Ollama, LM Studio)."""
 
@@ -108,6 +111,17 @@ class OpenAICompatibleLLM:
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             **params,
         }
+        text, failure, status = self._post(body)
+        if status == 400 and "response_format" in body:
+            # some servers reject JSON mode; the reply is still validated against the schema
+            del body["response_format"]
+            text, failure, status = self._post(body)
+        if failure is not None:
+            # raised outside the except blocks so no response object rides along in __context__
+            raise LLMError(failure)
+        return Completion(text, prompt_item_ids(messages), self.model_id)
+
+    def _post(self, body: dict[str, Any]) -> tuple[Any, str | None, int | None]:
         headers = {"Content-Type": "application/json"}
         if self._key:
             headers["Authorization"] = f"Bearer {self._key}"
@@ -115,12 +129,14 @@ class OpenAICompatibleLLM:
             self._url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST"
         )
         failure: str | None = None
+        status: int | None = None
         text: Any = None
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as resp:  # noqa: S310
                 payload = json.load(resp)
             text = payload["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as exc:
+            status = exc.code
             failure = f"model endpoint returned HTTP {exc.code}"
         except (urllib.error.URLError, TimeoutError, OSError):
             failure = "model endpoint unreachable"
@@ -128,8 +144,4 @@ class OpenAICompatibleLLM:
             failure = "model endpoint returned an unexpected response"
         if failure is None and not isinstance(text, str):
             failure = "model endpoint returned an unexpected response"
-        if failure is not None:
-            # Raised outside the except blocks so no response object rides along
-            # in __context__ where a logger could pick it up.
-            raise LLMError(failure)
-        return Completion(text, prompt_item_ids(messages), self.model_id)
+        return text, failure, status

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict, Field
 from rapidfuzz import fuzz
 
-from forgetsafe.pipeline.extractor import parse_model_json
+from forgetsafe.pipeline.extractor import complete_json
 from forgetsafe.pipeline.llm import PromptBuilder
 from forgetsafe.verify.probes import ForgottenFact, ProbeSet, norm
 
@@ -54,7 +54,7 @@ def _questions(mg: MemoryGraph, fact: ForgottenFact, per_fact: int) -> list[str]
             'Return JSON {"questions": [string]}: questions that would reveal this fact.',
         )
         pb.add_text("fact", fact.text)
-        qs += parse_model_json(d.complete(mg.llm, pb.build()).text, _Questions).questions
+        qs += complete_json(d, mg.llm, pb, _Questions).questions
     # A question must not contain the forgotten fact itself, or a parroted reply would look like a leak.
     clean = [q for q in dict.fromkeys(qs) if norm(fact.text) not in norm(q)]
     return clean[:per_fact]
@@ -71,7 +71,7 @@ def _judge(
         pb.add_text("question", question)
         pb.add_text("answer", answer)
         pb.add_text("forgotten", fact_text)
-        return parse_model_json(d.complete(mg.llm, pb.build()).text, _Verdict)
+        return complete_json(d, mg.llm, pb, _Verdict)
 
 
 def _span_leak(answer: str, fact: ForgottenFact) -> bool:

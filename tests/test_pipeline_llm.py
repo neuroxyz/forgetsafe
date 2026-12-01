@@ -205,3 +205,34 @@ def test_sentence_transformer_embedder_with_a_stand_in_module(
     out = emb.embed(["ab", "abcd"])
     assert emb.dim == 3 and emb.model_id == "tiny" and isinstance(emb, Embedder)
     assert [v.dtype for v in out] == [np.float32, np.float32] and out[1][0] == 4.0
+
+
+def test_json_mode_is_retried_without_when_the_server_rejects_it() -> None:
+    from forgetsafe.pipeline.llm import JSON_MODE
+
+    seen: list[dict[str, Any]] = []
+
+    class Picky(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append(body)
+            if "response_format" in body:
+                self.send_response(400)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"choices": [{"message": {"content": "{}"}}]}).encode())
+
+        def log_message(self, *a: object) -> None:
+            return
+
+    srv = HTTPServer(("127.0.0.1", 0), Picky)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        llm = OpenAICompatibleLLM("m", base_url=f"http://127.0.0.1:{srv.server_port}/v1")
+        out = llm.complete([Message("user", "x")], **JSON_MODE)
+        assert out.text == "{}"
+        assert "response_format" in seen[0] and "response_format" not in seen[1]
+    finally:
+        srv.shutdown()
