@@ -257,7 +257,10 @@ class ForgetExecutor:
 
                         # Before anything is deleted; after an interruption that already
                         # deleted text, the probes come out incomplete and say so.
-                        self.probes = build_probes(mg, self.rid, load_plan(mg, self.rid))
+                        try:
+                            self.probes = build_probes(mg, self.rid, load_plan(mg, self.rid))
+                        except PipelineError:
+                            self.probes = None  # deletion proceeds; the certificate says so
                 for step in _steps(mg, self.rid):
                     if step.status == "done":
                         continue

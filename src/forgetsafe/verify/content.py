@@ -126,7 +126,12 @@ def check_content(
             "probes are never persisted; only exact copies of removed items were searched"
         )
     elif not probes.complete:
-        result.reason = f"{probes.unavailable} item(s) could not be read for probing"
+        parts = []
+        if probes.unavailable:
+            parts.append(f"{probes.unavailable} item(s) could not be read for probing")
+        if probes.tagging_failures:
+            parts.append(f"model tagging failed for {probes.tagging_failures} item(s)")
+        result.reason = "; ".join(parts)
     if probes is not None:
         result.probes = len(probes.spans) + len(probes.vectors)
         for _item_id, vec in probes.vectors:

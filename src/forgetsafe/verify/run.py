@@ -20,7 +20,7 @@ from forgetsafe.lineage.capture import record_item
 from forgetsafe.lineage.graph import certificates_t, forget_requests_t
 from forgetsafe.lineage.model import utcnow
 from forgetsafe.pipeline.errors import PipelineError
-from forgetsafe.verify.behavioural import DEFAULT_JUDGE, check_behavioural
+from forgetsafe.verify.behavioural import DEFAULT_JUDGE, BehaviouralResult, check_behavioural
 from forgetsafe.verify.certificate import (
     BehaviouralCheck,
     CertificateSigner,
@@ -116,13 +116,16 @@ def verify_request(
             sim_threshold=sim_threshold,
             exempt_vector_keys=exempt,
         )
-        beh = (
-            check_behavioural(
-                mg, plan.user_id, probes, judge_instruction=judge_instruction or DEFAULT_JUDGE
+        try:
+            beh = (
+                check_behavioural(
+                    mg, plan.user_id, probes, judge_instruction=judge_instruction or DEFAULT_JUDGE
+                )
+                if behavioural
+                else _skipped_behavioural()
             )
-            if behavioural
-            else _skipped_behavioural()
-        )
+        except PipelineError:
+            beh = BehaviouralResult(False, "model replies could not be parsed")
         notes = [
             _store_note(
                 mg, n, s.deleted, s.removed, s.pending, s.has_backups, s.residual_risk, expiry

@@ -478,3 +478,23 @@ def test_subject_scope_matches_a_name_tagged_as_person_or_entity() -> None:
     assert ids["t_secret"] in plan.seeds and ids["f_secret"] in plan.seeds
     cert = cert_of(run(mg, SubjectScope(type=SubjectType.PERSON, value=SECRET)))
     assert cert.status is S.VERIFIED
+
+
+def test_a_model_failure_while_probing_never_blocks_the_deletion() -> None:
+    from forgetsafe.testing.fake_llm import FakeLLM
+
+    class NoVerifierModel(FakeLLM):
+        def complete(self, messages, **params):  # type: ignore[no-untyped-def]
+            out = super().complete(messages, **params)
+            if self.calls[-1].task in ("ner", "paraphrase", "judge"):
+                return type(out)("not json at all", out.context_item_ids, out.model_id)
+            return out
+
+    mg, ids = planted()
+    mg.llm = NoVerifierModel()  # extraction already ran; only verification-time calls go bad
+    res = run(mg, ItemScope(ids=[ids["t_secret"]]))
+    cert = cert_of(res)
+    assert res.status in ("completed", "completed_pending")
+    assert mg.graph.is_tombstoned(ids["t_secret"]) and mg.read_text(ids["f_secret"]) is None
+    assert cert.status is S.INCOMPLETE
+    assert "model tagging failed" in cert.content.reason

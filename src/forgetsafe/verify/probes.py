@@ -15,6 +15,7 @@ from numpy.typing import NDArray
 
 from forgetsafe.forget.plan import EPHEMERAL_STORE, Action, ForgetPlan
 from forgetsafe.lineage.model import ItemKind
+from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.pipeline.extractor import _PII_PATTERNS, _NerOut, complete_json
 from forgetsafe.pipeline.llm import PromptBuilder
 
@@ -81,6 +82,7 @@ class ProbeSet:
     kept: list[KeptFact] = field(default_factory=list)
     complete: bool = True
     unavailable: int = 0
+    tagging_failures: int = 0
     # Retained items, independent of the forgotten ones, that still hold forgotten wording
     # or names. Ids only: they say where to look, never what was there.
     survivors: set[str] = field(default_factory=set)
@@ -180,7 +182,12 @@ def build_probes(
         entities: list[str] = []
         if it.kind in (ItemKind.FACT, ItemKind.RAW_TURN) and llm_budget > 0:
             llm_budget -= 1
-            entities = _entities(mg, text)
+            try:
+                entities = _entities(mg, text)
+            except PipelineError:
+                # a flaky model must not stop the deletion; verification just says it was partial
+                probes.tagging_failures += 1
+                probes.complete = False
         kept_spans: list[Span] = []
         segments = (
             [x for x in re.split(r"\s\|\s|;\s|\n", text) if x.strip()]
