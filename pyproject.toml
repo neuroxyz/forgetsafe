@@ -57,5 +57,13 @@ python_version = "3.10"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["fastapi", "fastapi.*", "uvicorn", "typer", "rapidfuzz", "rapidfuzz.*", "faiss", "chromadb", "chromadb.*", "qdrant_client", "qdrant_client.*", "pgvector", "pgvector.*", "psycopg", "psycopg.*", "sentence_transformers"]
+module = ["fastapi", "fastapi.*", "uvicorn", "typer", "rapidfuzz", "rapidfuzz.*", "faiss", "chromadb", "chromadb.*", "qdrant_client", "qdrant_client.*", "pgvector", "pgvector.*", "psycopg", "psycopg.*", "sentence_transformers", "mem0", "mem0.*", "langgraph", "langgraph.*", "langchain_core", "langchain_core.*", "letta", "letta.*", "matplotlib", "matplotlib.*"]
 ignore_missing_imports = true
+
+# These modules wrap third-party libraries that may or may not be installed; with them
+# absent, ignores written for the installed case would be reported as unused.
+[[tool.mypy.overrides]]
+module = ["forgetsafe.integrations.*", "test_integration_mem0", "test_integration_langgraph", "test_integration_letta"]
+warn_unused_ignores = false
+warn_return_any = false
+disallow_subclassing_any = false
