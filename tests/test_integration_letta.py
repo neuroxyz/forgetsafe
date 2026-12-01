@@ -146,9 +146,13 @@ def test_forget_secret_is_verified_and_leaves_no_trace(sc: Scenario) -> None:
     assert _all_text(sc.fs)
     out = sc.fs.forget_letta_ids(sc.aid, [ids["t_secret"]])
     cert = out.result.certificate
-    assert cert is not None and cert.status == CertificateStatus.VERIFIED, (
+    # Everything the library's API can reach is gone, but PostgreSQL's write-ahead log may
+    # still hold the rows (a raw byte scan of a real cluster found them), so this is
+    # VERIFIED_WITH_PENDING and says why, never plain VERIFIED.
+    assert cert is not None and cert.status == CertificateStatus.VERIFIED_WITH_PENDING, (
         cert and cert.status_reasons
     )
+    assert any("WAL" in r for r in cert.status_reasons)
     assert _all_text(sc.fs) == []
     db = sc.fs.db
     for table in (
@@ -185,7 +189,7 @@ def test_prompt_copies_are_purged_per_agent(sc: Scenario) -> None:
     )
     out = sc.fs.forget_letta_ids(sc.aid, [ids["t_secret"]])
     assert out.purged_prompt_rows["provider_traces"] == 1
-    assert out.result.certificate.status == CertificateStatus.VERIFIED
+    assert out.result.certificate.status == CertificateStatus.VERIFIED_WITH_PENDING
 
 
 def test_unpurged_table_is_reported_not_hidden(sc: Scenario) -> None:
@@ -258,7 +262,10 @@ def test_facade_routing_and_unsupported_writes(sc: Scenario) -> None:
     with pytest.raises(L.LettaIntegrationError):
         sc.fs.blocks.put("block-1", "x")
     assert L.split_key("a@3") == ("a", "3") and L.split_key("a") == ("a", None)
-    assert sc.fs.facade.residual_risk() == ""
+    # PostgreSQL's WAL is always a residual risk; nothing else is reported in this setup
+    assert sc.fs.facade.residual_risk() == (
+        "PostgreSQL WAL may retain deleted rows until segments are recycled or archived"
+    )
     assert sc.fs.facade.capabilities.requires_compaction
 
 
@@ -364,7 +371,7 @@ def test_checkpoint_history_is_forgotten_too(sc: Scenario) -> None:
     hist = sc.fs.db.rows("select value from block_history")
     assert hist and any(SECRET in h["value"] for h in hist)
     out = sc.fs.forget_letta_ids(sc.aid, [ids["t_secret"]])
-    assert out.result.certificate.status == CertificateStatus.VERIFIED
+    assert out.result.certificate.status == CertificateStatus.VERIFIED_WITH_PENDING
     assert sc.fs.db.rows("select 1 from block_history") == []
 
 

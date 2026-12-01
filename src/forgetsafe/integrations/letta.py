@@ -831,8 +831,16 @@ class LettaTextFacade:
         return sum(sub.compact() for sub in self._subs())
 
     def residual_risk(self) -> str:
-        """Join the adapters' residual risks."""
+        """Join the adapters' residual risks, plus the PostgreSQL write-ahead log.
+
+        Letta runs on PostgreSQL, where a deleted row stays in the WAL until its segment is
+        recycled or archived. A byte scan of a real cluster found the secret there even after
+        VACUUM FULL, so it must never read as a clean success.
+        """
         parts = [r for sub in self._subs() if (r := sub.residual_risk())]
+        parts.append(
+            "PostgreSQL WAL may retain deleted rows until segments are recycled or archived"
+        )
         return "; ".join(parts)
 
 
