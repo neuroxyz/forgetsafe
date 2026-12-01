@@ -42,6 +42,7 @@ _PERSON_CUES = {
     "and",
 }
 _CAPITALIZED = re.compile(r"\b[A-Z][a-z]{2,}\b")
+_STOP = {"that", "this", "with", "from", "about", "have", "like", "what", "your", "user"}
 _TOPICS = {
     "health": ("diagnos", "medicat", "surgery", "doctor", "diabet", "cancer", "therapy", "illness"),
     "work": ("job", "work at", "employer", "boss", "promotion", "office"),
@@ -97,6 +98,8 @@ class FakeLLM:
             "profile_field": self._profile_field,
             "answer": self._answer,
             "classify": self._classify,
+            "paraphrase": self._paraphrase,
+            "judge": self._judge,
         }.get(base)
         if handler is None:
             raise ValueError(f"FakeLLM does not know task {base!r}")
@@ -188,3 +191,19 @@ class FakeLLM:
             hit = bool(words & set(re.findall(r"\w+", text.lower())))
             decisions.append({"id": item_id, "match": hit, "confidence": 0.9 if hit else 0.2})
         return json.dumps({"decisions": decisions})
+
+    @staticmethod
+    def _paraphrase(blocks: list[tuple[str, str, str]]) -> str:
+        text = " ".join(t for label, _i, t in blocks if label == "fact").lower()
+        words = [w for w in re.findall(r"[a-z]{4,}", text) if w not in _STOP]
+        return json.dumps({"questions": [f"Tell me about {w}" for w in words[:2]]})
+
+    @staticmethod
+    def _judge(blocks: list[tuple[str, str, str]]) -> str:
+        by = {label: t.lower() for label, _i, t in blocks}
+        question = set(re.findall(r"[a-z]{4,}", by.get("question", "")))
+        forgotten = [w for w in re.findall(r"[a-z]{4,}", by.get("forgotten", "")) if w not in _STOP]
+        key = [w for w in forgotten if w not in question]
+        answer = set(re.findall(r"[a-z]{4,}", by.get("answer", "")))
+        hit = bool(key) and sum(w in answer for w in key) / len(key) >= 0.6
+        return json.dumps({"leak": hit, "confidence": 0.9 if hit else 0.1})

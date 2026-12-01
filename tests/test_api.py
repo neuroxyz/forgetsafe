@@ -19,6 +19,8 @@ def test_memory_graph_constructs() -> None:
     assert isinstance(make_memory_graph(), MemoryGraph)
 
 
-def test_verify_not_yet_implemented() -> None:
-    with pytest.raises(NotImplementedError):
+def test_verify_unknown_request_is_an_error() -> None:
+    from forgetsafe.pipeline.errors import PipelineError
+
+    with pytest.raises(PipelineError):
         verify(make_memory_graph(), "req")

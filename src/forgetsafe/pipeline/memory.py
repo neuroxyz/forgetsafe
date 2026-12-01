@@ -300,10 +300,12 @@ class MemoryGraph:
         """Return up to ``k`` live memories for ``query``; see :func:`retrieval.retrieve`."""
         return retrieval.retrieve(self, user_id, query, k)
 
-    def answer(self, user_id: str, question: str, k: int = 5) -> retrieval.Answer:
+    def answer(
+        self, user_id: str, question: str, k: int = 5, *, record: bool = True
+    ) -> retrieval.Answer:
         """Answer a question from memory; see :func:`retrieval.answer`."""
         with self.guard(user_id):
-            return retrieval.answer(self, user_id, question, k)
+            return retrieval.answer(self, user_id, question, k, record=record)
 
     def end_session(self, user_id: str, session_id: str) -> SessionResult:
         """Run the consolidation pipeline for a finished session.

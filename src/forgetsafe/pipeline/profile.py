@@ -129,7 +129,8 @@ def rederive_field(
     Used after a forget: the old versions may carry forgotten data, so the field is
     regenerated from the facts that remain. Returns ``None`` if none are readable.
     """
-    facts = [f for f in mg.graph.get_items(fact_ids).values() if mg.read_text(f) is not None]
+    loaded = mg.graph.get_items(fact_ids)
+    facts = [loaded[i] for i in fact_ids if i in loaded and mg.read_text(loaded[i]) is not None]
     if not facts:
         return None
     with mg.graph.derive(

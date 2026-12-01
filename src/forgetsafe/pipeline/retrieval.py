@@ -104,13 +104,17 @@ def _cached(mg: MemoryGraph, user_id: str, qhash: str, n_index: int) -> list[Mem
     return None
 
 
-def retrieve(mg: MemoryGraph, user_id: str, query: str, k: int = 5) -> list[Memory]:
+def retrieve(
+    mg: MemoryGraph, user_id: str, query: str, k: int = 5, *, use_cache: bool = True
+) -> list[Memory]:
     """Return up to ``k`` live memories for ``query``, nearest first.
 
     Tombstoned items are filtered at every hop. A fresh search is recorded as a
     ``cache_entry`` derived from every returned item, so forgetting any of them also
     drops the cache. Only a salted hash of the query is kept, never its text.
     """
+    if not use_cache:
+        return _search(mg, user_id, query, k)
     qhash = mg.graph.hash_value(mg.tenant_id, f"{user_id}\x00{k}\x00{query}")
     n_index = len(mg.graph.find_items(mg.tenant_id, user_id, kinds=[ItemKind.INDEX_ENTRY]))
     hit = _cached(mg, user_id, qhash, n_index)
@@ -139,18 +143,23 @@ def retrieve(mg: MemoryGraph, user_id: str, query: str, k: int = 5) -> list[Memo
     return memories
 
 
-def answer(mg: MemoryGraph, user_id: str, question: str, k: int = 5) -> Answer:
+def answer(
+    mg: MemoryGraph, user_id: str, question: str, k: int = 5, *, record: bool = True
+) -> Answer:
     """Answer from retrieved memories and the profile, recording what the model saw.
 
     The reply is not stored. The audit derivation has the retrieved memories and
     profile fields as inputs and, through the prompt, as context.
     """
-    memories = retrieve(mg, user_id, question, k)
+    memories = retrieve(mg, user_id, question, k, use_cache=record)
     profile = current_profile_items(mg, user_id)
+    # record=False (used by verification) must not add anything to memory, so the
+    # derivation is transient: the prompt is still tracked, nothing is written.
     with mg.graph.derive(
         Operator.CUSTOM,
         inputs=[m.item_id for m in memories] + [p.id for p in profile.values()],
         params={"step": "answer", "k": k},
+        transient=not record,
     ) as d:
         pb = PromptBuilder("answer", "Answer the question using only the memories provided.")
         for field, item in profile.items():
@@ -162,6 +171,8 @@ def answer(mg: MemoryGraph, user_id: str, question: str, k: int = 5) -> Answer:
         pb.add_text("question", question)
         reply = d.complete(mg.llm, pb.build())
         out_id = new_ulid()
+        if not record:
+            return Answer(reply.text, "", tuple(m.item_id for m in memories))
         d.output(
             make_item(
                 mg.graph,

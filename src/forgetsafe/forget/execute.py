@@ -89,6 +89,7 @@ class ForgetResult:
     status: str
     plan: ForgetPlan
     report: ForgetReport | None = None
+    certificate: Any = None  # DeletionCertificate; typed loosely to avoid an import cycle
 
 
 # ----- persistence --------------------------------------------------------------------
@@ -226,8 +227,16 @@ def load_plan(mg: MemoryGraph, request_id: str) -> ForgetPlan:
 class ForgetExecutor:
     """Executes (or resumes) the persisted steps of one request."""
 
-    def __init__(self, mg: MemoryGraph, request_id: str, fault: FaultHook | None = None) -> None:
+    def __init__(
+        self,
+        mg: MemoryGraph,
+        request_id: str,
+        fault: FaultHook | None = None,
+        *,
+        build_probes: bool = True,
+    ) -> None:
         """Prepare to run ``request_id``; ``fault`` is a test hook called around each step."""
+        self.build_probes = build_probes
         self.mg = mg
         self.rid = request_id
         self.fault = fault
@@ -235,6 +244,7 @@ class ForgetExecutor:
         self.row = row
         self.meta: dict[str, Any] = row["meta"]
         self.tombstoned = set(self.meta["plan"]["tombstone_ids"])
+        self.probes: Any = None  # in-memory only; handed to verification, then discarded
 
     def run(self) -> ForgetReport:
         """Run every pending step; safe to call again after a crash."""
@@ -244,6 +254,12 @@ class ForgetExecutor:
             try:
                 if self.row["status"] in ("planned", "running"):
                     _set_status(mg, self.rid, "running")
+                    if self.build_probes:
+                        from forgetsafe.verify.probes import build_probes
+
+                        # Before anything is deleted; after an interruption that already
+                        # deleted text, the probes come out incomplete and say so.
+                        self.probes = build_probes(mg, self.rid, load_plan(mg, self.rid))
                 for step in _steps(mg, self.rid):
                     if step.status == "done":
                         continue
@@ -536,16 +552,26 @@ def forget(
     *,
     policy: ForgetPolicy | None = None,
     fault: FaultHook | None = None,
+    verify: bool = True,
+    verify_kwargs: dict[str, Any] | None = None,
+    escalate: bool = False,
     _resolution: Resolution | None = None,
     _scope_kind: str | None = None,
 ) -> ForgetResult:
-    """Plan a request and, unless it is a dry run, execute it.
+    """Plan a request and, unless it is a dry run, execute and verify it.
+
+    With ``escalate=True`` the request id must name a request whose verification
+    failed: its scope is widened to the traced items and the request runs again.
 
     A dry run writes only the plan record (ids and kinds) and changes no memory. If a
     natural-language request needs confirmation, nothing is deleted and
     :class:`ConfirmationRequired` is raised; call :func:`confirm` with the chosen ids.
     """
     policy = policy or ForgetPolicy()
+    if escalate:
+        from forgetsafe.verify.run import escalate as _escalate
+
+        return _escalate(mg, request.request_id, policy=policy, verify_kwargs=verify_kwargs)
     with mg.guard(request.user_id):
         plan = _plan_and_save(mg, request, policy, _resolution, _scope_kind)
         if request.dry_run:
@@ -554,10 +580,33 @@ def forget(
             raise ConfirmationRequired(
                 f"request {request.request_id} needs confirmation of candidates"
             )
-        report = ForgetExecutor(mg, request.request_id, fault).run()
-        return ForgetResult(
-            request.request_id, _row(mg, request.request_id)["status"], plan, report
-        )
+        executor = ForgetExecutor(mg, request.request_id, fault)
+        try:
+            report = executor.run()
+        except BaseException:
+            if executor.probes is not None:
+                executor.probes.discard()
+            raise
+        return _finish(mg, request.request_id, plan, report, executor.probes, verify, verify_kwargs)
+
+
+def _finish(
+    mg: MemoryGraph,
+    request_id: str,
+    plan: ForgetPlan,
+    report: ForgetReport,
+    probes: Any,
+    verify: bool,
+    verify_kwargs: dict[str, Any] | None,
+) -> ForgetResult:
+    cert = None
+    if verify:
+        from forgetsafe.verify.run import verify_request
+
+        cert = verify_request(mg, request_id, probes=probes, **(verify_kwargs or {}))
+    elif probes is not None:
+        probes.discard()
+    return ForgetResult(request_id, _row(mg, request_id)["status"], plan, report, cert)
 
 
 def confirm(
@@ -567,11 +616,13 @@ def confirm(
     confirmed_item_ids: list[str] | None = None,
     policy: ForgetPolicy | None = None,
     fault: FaultHook | None = None,
+    verify: bool = True,
+    verify_kwargs: dict[str, Any] | None = None,
 ) -> ForgetResult:
     """Execute a planned request, re-planning first so it reflects the current graph."""
     row = _row(mg, request_id)
     if row["status"] == "running":
-        return resume(mg, request_id, fault=fault)
+        return resume(mg, request_id, fault=fault, verify=verify, verify_kwargs=verify_kwargs)
     if row["status"] != "planned":
         raise PipelineError(f"request {request_id} is {row['status']}; it cannot be confirmed")
     meta = row["meta"]
@@ -589,7 +640,9 @@ def confirm(
         if payload is None:
             raise PipelineError(f"request {request_id} has no stored payload")
         request = ForgetRequest.model_validate_json(payload).model_copy(update={"dry_run": False})
-        return forget(mg, request, policy=pol, fault=fault)
+        return forget(
+            mg, request, policy=pol, fault=fault, verify=verify, verify_kwargs=verify_kwargs
+        )
     # Re-plan from the stored seed ids: the original scope (which may name the
     # forgotten subject) was never persisted.
     seeds = list(row["seeds"])
@@ -610,21 +663,46 @@ def confirm(
         request,
         policy=pol,
         fault=fault,
+        verify=verify,
+        verify_kwargs=verify_kwargs,
         _resolution=Resolution(seeds=seeds),
         _scope_kind=row["scope_kind"],
     )
 
 
-def resume(mg: MemoryGraph, request_id: str, *, fault: FaultHook | None = None) -> ForgetResult:
-    """Continue an interrupted request from its last completed step."""
+def resume(
+    mg: MemoryGraph,
+    request_id: str,
+    *,
+    fault: FaultHook | None = None,
+    verify: bool = True,
+    verify_kwargs: dict[str, Any] | None = None,
+) -> ForgetResult:
+    """Continue an interrupted request from its last completed step, then verify it.
+
+    Probes cannot survive a crash, so a resumed request is verified with whatever
+    could still be read; the certificate then reports content checks as incomplete.
+    """
     row = _row(mg, request_id)
-    if row["status"] in ("completed", "completed_pending"):
+    if row["status"] in ("completed", "completed_pending", "verification_failed"):
+        from forgetsafe.verify.run import latest_certificate
+
         return ForgetResult(
-            request_id, row["status"], load_plan(mg, request_id), build_report(mg, request_id)
+            request_id,
+            row["status"],
+            load_plan(mg, request_id),
+            build_report(mg, request_id),
+            latest_certificate(mg, request_id),
         )
-    report = ForgetExecutor(mg, request_id, fault).run()
-    return ForgetResult(
-        request_id, _row(mg, request_id)["status"], load_plan(mg, request_id), report
+    executor = ForgetExecutor(mg, request_id, fault)
+    try:
+        report = executor.run()
+    except BaseException:
+        if executor.probes is not None:
+            executor.probes.discard()
+        raise
+    return _finish(
+        mg, request_id, load_plan(mg, request_id), report, executor.probes, verify, verify_kwargs
     )
 
 

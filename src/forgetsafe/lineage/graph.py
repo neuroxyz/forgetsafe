@@ -222,6 +222,17 @@ forget_steps_t = Table(
     Column("result", JSON, nullable=False),
 )
 
+certificates_t = Table(
+    "certificates",
+    metadata,
+    Column("certificate_id", String(26), primary_key=True),
+    Column("request_id", String(64), nullable=False),
+    Column("status", String(24), nullable=False),
+    Column("body", JSON, nullable=False),
+    Column("created_at", _UTCDateTime, nullable=False),
+    Index("ix_certificates_request", "request_id"),
+)
+
 item_marks_t = Table(
     "item_marks",
     metadata,
@@ -514,6 +525,16 @@ class LineageGraph:
                 out.update(r[0] for r in conn.execute(q))
         return out
 
+    def item_for_key(self, store: str, store_key: str) -> str | None:
+        """Return the id of the item stored at ``store_key``, if the graph knows it."""
+        with self.engine.connect() as conn:
+            row = conn.execute(
+                select(items_t.c.id)
+                .where(items_t.c.store == store, items_t.c.store_key == store_key)
+                .limit(1)
+            ).first()
+        return None if row is None else str(row[0])
+
     def mark(self, item_id: str, mark: str) -> None:
         """Record a durable per-item flag (idempotent)."""
         with self.engine.begin() as conn:
@@ -625,6 +646,20 @@ class LineageGraph:
                     .where(items_t.c.id.in_(chunk))
                     .values(status=ItemStatus.TOMBSTONED.value)
                 )
+
+    def tombstoned_by(self, item_ids: Iterable[str]) -> dict[str, str]:
+        """Map each tombstoned id to the request that first tombstoned it."""
+        ids = list(dict.fromkeys(item_ids))
+        out: dict[str, str] = {}
+        with self.engine.connect() as conn:
+            for chunk in _chunks(ids):
+                rows = conn.execute(
+                    select(tombstones_t.c.item_id, tombstones_t.c.request_id).where(
+                        tombstones_t.c.item_id.in_(chunk)
+                    )
+                )
+                out.update({r[0]: r[1] for r in rows})
+        return out
 
     def is_tombstoned(self, item_id: str) -> bool:
         """Return whether the item has a tombstone."""

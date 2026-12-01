@@ -202,7 +202,7 @@ def test_natural_language_scope_confirms_uncertain_candidates() -> None:
         mg, req(mg, NaturalLanguageScope(text=f"forget everything about {SECRET}"), dry_run=True)
     )
     assert not res.plan.needs_confirmation or res.plan.candidates
-    assert {c["method"] for c in res.plan.candidates} <= {"subject", "embedding"}
+    assert {c["method"] for c in res.plan.candidates} <= {"subject", "embedding", "source"}
     assert all(0 <= c["confidence"] <= 1 for c in res.plan.candidates)
     done = forget(mg, req(mg, NaturalLanguageScope(text=f"forget everything about {SECRET}")))
     assert done.status == "completed"
@@ -220,9 +220,23 @@ def test_natural_language_requires_confirmation_below_threshold() -> None:
         forget(mg, req(mg, NaturalLanguageScope(text="forget my chess hobby")), policy=strict)
     assert "chess" in (mg.read_text(ids["f_chess"]) or "")  # nothing was deleted
     rid = dry.request_id
-    chosen = [c["item_id"] for c in dry.plan.candidates if c["kind"] == "fact"][:1]
-    out = confirm(mg, rid, confirmed_item_ids=chosen, policy=strict)
-    assert out.status == "completed" and out.plan.seeds == chosen
+    # forgetting only the fact leaves its source turn, so a rederived summary rebuilds the
+    # same sentence: verification must say so rather than certify
+    only_fact = [c["item_id"] for c in dry.plan.candidates if c["kind"] == "fact"][:1]
+    partial = confirm(mg, rid, confirmed_item_ids=only_fact, policy=strict)
+    assert partial.plan.seeds == only_fact
+    assert partial.certificate is not None and partial.certificate.status.value == "FAILED"
+    # a complete choice (fact and the turn it came from) verifies
+    mg2, _ = planted()
+    dry2 = forget(
+        mg2,
+        req(mg2, NaturalLanguageScope(text="forget my chess hobby"), dry_run=True),
+        policy=strict,
+    )
+    both = [c["item_id"] for c in dry2.plan.candidates if c["kind"] in ("fact", "raw_turn")]
+    out = confirm(mg2, dry2.request_id, confirmed_item_ids=both, policy=strict)
+    assert out.status == "completed" and out.plan.seeds == both
+    assert out.certificate is not None and out.certificate.status.value == "VERIFIED"
 
 
 def test_natural_language_with_no_candidates_needs_confirmation() -> None:
@@ -244,7 +258,9 @@ def test_policy_delete_and_keep_and_flag() -> None:
         }
     )
     res = forget(mg, req(mg, ItemScope(ids=[ids["t_secret"]])), policy=pol)
-    assert res.status == "completed_pending" and res.report.flagged  # type: ignore[union-attr]
+    # the kept summary still holds the text, so verification fails the request
+    assert res.status == "verification_failed" and res.report.flagged  # type: ignore[union-attr]
+    assert res.certificate is not None and res.certificate.status.value == "FAILED"
     for fid in res.report.flagged:  # type: ignore[union-attr]
         item = mg.graph.get_item(fid)
         assert item is not None and item.status is ItemStatus.PENDING_EXTERNAL

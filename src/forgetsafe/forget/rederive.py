@@ -94,10 +94,14 @@ def rederive_derivation(
             extra_params=extra,
         )
     elif old.operator is Operator.SUMMARIZE:
-        sources = [i for i in g.get_items(inputs).values() if mg.read_text(i) is not None]
+        # Keep the original input order: a dict from get_items follows primary-key order,
+        # and replacement ids are hash-derived, so the summary text would vary run to run.
+        loaded = g.get_items(inputs)
+        sources = [loaded[i] for i in inputs if i in loaded and mg.read_text(loaded[i]) is not None]
         if not sources:
             return RederiveOutcome(note="no readable inputs remain")
-        injected = list(g.get_items(context).values())
+        ctx_items = g.get_items(context)
+        injected = [ctx_items[i] for i in context if i in ctx_items]
         new_items = [
             summarizer._run(
                 mg,

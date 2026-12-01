@@ -340,6 +340,23 @@ def _resolve_natural_language(
             conf = max(conf, dec.confidence) if dec.match else min(conf, 0.4)
         if conf >= policy.nl_min_confidence:
             cands.append(Candidate(item_id, items[item_id].kind, round(conf, 3), method))
+    # A matched fact is only a summary of what the user said; the statement itself (its
+    # source turn) has to go too, or later rederivation rebuilds the same sentence.
+    have = {c.item_id for c in cands}
+    for c in list(cands):
+        if c.kind is not ItemKind.FACT:
+            continue
+        made_by = g.derivation_for_output(c.item_id)
+        for source in g.get_items(made_by.input_item_ids if made_by else []).values():
+            if (
+                source.id not in have
+                and source.kind in SOURCE_KINDS
+                and not g.is_tombstoned(source.id)
+            ):
+                have.add(source.id)
+                cands.append(
+                    Candidate(source.id, source.kind, round(c.confidence * 0.95, 3), "source")
+                )
     cands.sort(key=lambda c: (-c.confidence, c.item_id))
 
     if request.confirmed_item_ids is not None:
