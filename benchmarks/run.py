@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
 import random
 import tempfile
 import time
@@ -151,7 +152,10 @@ def _pool(
         if workers <= 1:
             results = [run_persona(j) for j in jobs]
         else:
-            with ProcessPoolExecutor(workers) as ex:
+            # forking after torch/OpenMP started in the parent deadlocks the workers
+            with ProcessPoolExecutor(
+                workers, mp_context=multiprocessing.get_context("spawn")
+            ) as ex:
                 results = list(ex.map(run_persona, jobs))
     return [s for r in results for s in r]
 

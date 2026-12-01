@@ -48,10 +48,26 @@ fakes (dominated by Python and SQLite, not a model). Lineage storage was about 1
 * Scenarios are small (3-4 facts, one secret), use the offline fakes, and were measured on the backends listed in
   `results/integrations.md`. Letta's graph store, Mem0's graph memory and remote vector stores were not exercised.
 
+## Checks with a real model and a real embedder
+
+These are smoke checks, not benchmark results.
+
+* **Real embedder** (`all-MiniLM-L6-v2`, 4 personas, 148 samples, seed 31). Paraphrases of one fact score about 0.86 and different facts about 0.07,
+  so the embedder separates well, yet calibration still chose 0.50 (F1 0.55) and certificate agreement was about 58% (24 samples, wide interval). The
+  degenerate threshold is therefore not only a fake-embedder artefact: the calibration labels count any neighbour whose source text contains the value,
+  including long summaries whose vectors are dissimilar by nature. **Decision needed** (item 4 above): calibrate for near-duplicates only, or
+  require a string or span match to corroborate an embedding hit.
+* **Real LLM** (qwen2.5:1.5b through Ollama on CPU, one persona). It exposed brittle parsing, fixed since: invented entity labels, facts as objects,
+  JSON wrapped in prose, strings where lists belong, nested lists and a typo'd key. Replies are now parsed tolerantly and retried up to three times
+  before failing closed. A model failure while building or running verification probes no longer blocks the deletion; the certificate becomes `INCOMPLETE`.
+  Consolidation took 218 s and the forget 489 s on CPU. The 1.5B model still failed to tag some items (so the certificate was `INCOMPLETE`) and
+  wrote a poor profile; use a capable model (7B or larger, or a hosted one) for real use.
+* **CI.** All five GitHub Actions jobs (core and full on Python 3.10 and 3.12, plus the PostgreSQL and Qdrant services job) pass on the pushed `main`.
+  CI caught two problems local runs had missed: mypy without optional extras, and a pgvector config check that imported before validating.
+  GitHub Pages is not enabled, so the docs deploy job is gated on the repository variable `PAGES_ENABLED`.
+
 ## Not verified
 
-* GitHub Actions has not run (nothing was pushed). The same commands were run locally, a no-extras wheel install and an `[all]` install
-  were checked, and the Qdrant and PostgreSQL service tests ran against local containers.
-* The sentence-transformers wrapper is tested with an injected stand-in module, not a downloaded model; the OpenAI-compatible
-  client is tested against a localhost stub, never a real endpoint.
+* The sentence-transformers wrapper is exercised with a real model only in the smoke checks above, and the CI tests use an injected stand-in.
 * Probes are never persisted, so `verify(request_id)` run later cannot repeat content or behavioural probes.
+* No hosted model API (OpenAI or similar) was exercised; the OpenAI-compatible client was tested against a local stub and a real Ollama server.
