@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from forgetsafe.lineage.capture import DerivationBuilder, make_item, record_item
 from forgetsafe.lineage.graph import LineageGraph
 from forgetsafe.lineage.model import ItemKind, MemoryItem, Origin, SubjectTag
-from forgetsafe.pipeline import extractor, profile, summarizer
+from forgetsafe.pipeline import extractor, profile, retrieval, summarizer
 from forgetsafe.pipeline.embedder import Embedder, index_item
 from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.pipeline.llm import LLM
@@ -168,11 +168,14 @@ class MemoryGraph:
         origin: Origin = Origin.ASSISTANT,
         origin_ref: str | None = None,
         subjects: Sequence[SubjectTag] = (),
+        hash_content: str | None = None,
     ) -> MemoryItem:
         """Create a derived text item as an output of ``d`` and write its text.
 
         The cleanup hook is registered before the write so a failed derivation
-        never leaves content behind that the graph does not know about.
+        never leaves content behind that the graph does not know about. ``hash_content``
+        replaces the text as the thing hashed into ``content_hash`` (used by caches, so
+        they can be found by query hash without storing the query).
         """
         from forgetsafe.lineage.model import new_ulid
 
@@ -183,7 +186,7 @@ class MemoryGraph:
             tenant_id=self.tenant_id,
             user_id=user_id,
             session_id=session_id,
-            content=text,
+            content=text if hash_content is None else hash_content,
             store=self.text_store.name,
             store_key=item_id,
             item_id=item_id,
@@ -225,6 +228,14 @@ class MemoryGraph:
     def get_profile(self, user_id: str) -> dict[str, str]:
         """Return the current profile as ``{field: text}``."""
         return profile.get_profile(self, user_id)
+
+    def retrieve(self, user_id: str, query: str, k: int = 5) -> list[retrieval.Memory]:
+        """Return up to ``k`` live memories for ``query``; see :func:`retrieval.retrieve`."""
+        return retrieval.retrieve(self, user_id, query, k)
+
+    def answer(self, user_id: str, question: str, k: int = 5) -> retrieval.Answer:
+        """Answer a question from memory; see :func:`retrieval.answer`."""
+        return retrieval.answer(self, user_id, question, k)
 
     def end_session(self, user_id: str, session_id: str) -> SessionResult:
         """Run the consolidation pipeline for a finished session.

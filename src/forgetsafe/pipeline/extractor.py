@@ -139,6 +139,7 @@ def _extract_one(mg: MemoryGraph, turn_id: str, context_ids: list[str]) -> list[
     if turn is None or text is None:
         raise PipelineError(f"item {turn_id} is missing or forgotten")
     facts: list[MemoryItem] = []
+    turn_tags: list[SubjectTag] = []
     try:
         with mg.graph.derive(
             Operator.EXTRACT_FACTS,
@@ -157,10 +158,13 @@ def _extract_one(mg: MemoryGraph, turn_id: str, context_ids: list[str]) -> list[
                     pb.add_item("known", cid, ctx_text)
             reply = d.complete(mg.llm, pb.build())
             fact_texts = parse_model_json(reply.text, _FactsOut).facts
+            # Facts only cover first-person sentences; the source can name people
+            # elsewhere, and a subject-scope deletion must still find it.
+            turn_tags = _ner_tags(mg, d, turn.tenant_id, turn.id, text, text)
             for ftext in (f.strip() for f in fact_texts):
                 if not ftext:
                     continue
-                tags = _fact_tags(mg, d, turn, ftext)
+                tags = _ner_tags(mg, d, turn.tenant_id, None, ftext, ftext)
                 facts.append(
                     mg.emit(
                         d,
@@ -176,36 +180,51 @@ def _extract_one(mg: MemoryGraph, turn_id: str, context_ids: list[str]) -> list[
             if not facts:
                 raise _NoFacts
     except _NoFacts:
+        mg.graph.add_subjects(turn.id, turn_tags)
         return []
-    union = _merge_tags([t for f in facts for t in f.subjects])
+    union = _merge_tags(turn_tags + [t for f in facts for t in f.subjects])
     mg.graph.add_subjects(turn.id, union)
     for fact in facts:
         mg.index_item(fact)
     return facts
 
 
-def _fact_tags(
-    mg: MemoryGraph, d: DerivationBuilder, turn: MemoryItem, fact: str
+def _ner_tags(
+    mg: MemoryGraph,
+    d: DerivationBuilder,
+    tenant_id: str,
+    item_id: str | None,
+    text: str,
+    pii_text: str,
 ) -> list[SubjectTag]:
+    """Tag ``text`` using the model plus regexes.
+
+    ``item_id`` names the stored item the text belongs to, if any, so the prompt
+    records it; fact text that is not stored yet passes ``None`` (its source is
+    already in this derivation's context).
+    """
     pb = PromptBuilder(
         "ner",
         'Return JSON {"entities": [{"type": "person"|"entity", "value": string}], '
         '"topics": [string], "pii": [string]} for the text.',
     )
-    # The fact text was derived from the turn, which is already in this prompt context.
-    pb.add_text("text", fact)
+    if item_id is None:
+        pb.add_text("text", text)
+    else:
+        pb.add_item("text", item_id, text)
     ner = parse_model_json(d.complete(mg.llm, pb.build()).text, _NerOut)
-    t = turn.tenant_id
     g = mg.graph
-    tags = pii_tags(mg, fact, t)
+    tags = pii_tags(mg, pii_text, tenant_id)
     for e in ner.entities:
         kind = SubjectType.PERSON if e.type == "person" else SubjectType.ENTITY
-        tags.append(make_subject(g, t, kind, e.value, confidence=0.8))
+        tags.append(make_subject(g, tenant_id, kind, e.value, confidence=0.8))
     tags += [
-        make_subject(g, t, SubjectType.TOPIC, v, confidence=0.8) for v in ner.topics if v.strip()
+        make_subject(g, tenant_id, SubjectType.TOPIC, v, confidence=0.8)
+        for v in ner.topics
+        if v.strip()
     ]
     tags += [
-        make_subject(g, t, SubjectType.PII_TYPE, v, confidence=0.8)
+        make_subject(g, tenant_id, SubjectType.PII_TYPE, v, confidence=0.8)
         for v in ner.pii
         if v in PII_TYPES
     ]

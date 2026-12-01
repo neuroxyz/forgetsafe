@@ -1,0 +1,1258 @@
+{
+ "derivations": [
+  {
+   "context": [
+    "raw_turn#1"
+   ],
+   "inputs": [
+    "raw_turn#1"
+   ],
+   "model": "fake-llm",
+   "operator": "extract_facts",
+   "outputs": [
+    "fact#1"
+   ],
+   "params": {
+    "ner": "ner-v1",
+    "schema": "facts-v1"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#1"
+   ],
+   "inputs": [
+    "fact#1"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#1"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#1"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#1"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "raw_turn#3"
+   ],
+   "inputs": [
+    "raw_turn#3"
+   ],
+   "model": "fake-llm",
+   "operator": "extract_facts",
+   "outputs": [
+    "fact#2"
+   ],
+   "params": {
+    "ner": "ner-v1",
+    "schema": "facts-v1"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#2"
+   ],
+   "inputs": [
+    "fact#2"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#2"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#2"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#2"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#2"
+   ],
+   "inputs": [
+    "fact#2"
+   ],
+   "model": "fake-llm",
+   "operator": "update_profile",
+   "outputs": [
+    "profile#1"
+   ],
+   "params": {
+    "field": "preferences"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#1"
+   ],
+   "inputs": [
+    "fact#1"
+   ],
+   "model": "fake-llm",
+   "operator": "update_profile",
+   "outputs": [
+    "profile#2"
+   ],
+   "params": {
+    "field": "facts"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#1",
+    "fact#2",
+    "profile#1",
+    "profile#2",
+    "raw_turn#1",
+    "raw_turn#2",
+    "raw_turn#3"
+   ],
+   "inputs": [
+    "fact#1",
+    "fact#2",
+    "raw_turn#1",
+    "raw_turn#2",
+    "raw_turn#3"
+   ],
+   "model": "fake-llm",
+   "operator": "summarize",
+   "outputs": [
+    "summary#1"
+   ],
+   "params": {
+    "scope": "session"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "summary#1"
+   ],
+   "inputs": [
+    "summary#1"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#3"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#3"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#3"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "summary#1"
+   ],
+   "inputs": [
+    "summary#1"
+   ],
+   "model": "fake-llm",
+   "operator": "summarize",
+   "outputs": [
+    "summary#2"
+   ],
+   "params": {
+    "scope": "rolling"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "tool_output#1"
+   ],
+   "inputs": [
+    "tool_output#1"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#4"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#4"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#4"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "raw_turn#4"
+   ],
+   "inputs": [
+    "raw_turn#4"
+   ],
+   "model": "fake-llm",
+   "operator": "extract_facts",
+   "outputs": [
+    "fact#3",
+    "fact#4"
+   ],
+   "params": {
+    "ner": "ner-v1",
+    "schema": "facts-v1"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#3"
+   ],
+   "inputs": [
+    "fact#3"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#5"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#5"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#5"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#4"
+   ],
+   "inputs": [
+    "fact#4"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#6"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#6"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#6"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#4"
+   ],
+   "inputs": [
+    "fact#4"
+   ],
+   "model": "fake-llm",
+   "operator": "update_profile",
+   "outputs": [
+    "profile#3"
+   ],
+   "params": {
+    "field": "relationships"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#3",
+    "profile#2"
+   ],
+   "inputs": [
+    "fact#1",
+    "fact#3"
+   ],
+   "model": "fake-llm",
+   "operator": "update_profile",
+   "outputs": [
+    "profile#4"
+   ],
+   "params": {
+    "field": "facts"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#3",
+    "fact#4",
+    "profile#1",
+    "profile#3",
+    "profile#4",
+    "raw_turn#4",
+    "raw_turn#5",
+    "tool_output#1"
+   ],
+   "inputs": [
+    "fact#3",
+    "fact#4",
+    "raw_turn#4",
+    "raw_turn#5",
+    "tool_output#1"
+   ],
+   "model": "fake-llm",
+   "operator": "summarize",
+   "outputs": [
+    "summary#3"
+   ],
+   "params": {
+    "scope": "session"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "summary#3"
+   ],
+   "inputs": [
+    "summary#3"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#7"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#7"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#7"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "summary#1",
+    "summary#3"
+   ],
+   "inputs": [
+    "summary#1",
+    "summary#3"
+   ],
+   "model": "fake-llm",
+   "operator": "summarize",
+   "outputs": [
+    "summary#4"
+   ],
+   "params": {
+    "scope": "rolling"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "document#1"
+   ],
+   "inputs": [
+    "document#1"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#8"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#8"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#8"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "raw_turn#6"
+   ],
+   "inputs": [
+    "raw_turn#6"
+   ],
+   "model": "fake-llm",
+   "operator": "extract_facts",
+   "outputs": [
+    "fact#5",
+    "fact#6"
+   ],
+   "params": {
+    "ner": "ner-v1",
+    "schema": "facts-v1"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#5"
+   ],
+   "inputs": [
+    "fact#5"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#9"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#9"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#9"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#6"
+   ],
+   "inputs": [
+    "fact#6"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#10"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#10"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#10"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#6",
+    "profile#1"
+   ],
+   "inputs": [
+    "fact#2",
+    "fact#6"
+   ],
+   "model": "fake-llm",
+   "operator": "update_profile",
+   "outputs": [
+    "profile#5"
+   ],
+   "params": {
+    "field": "preferences"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "fact#5",
+    "profile#4"
+   ],
+   "inputs": [
+    "fact#1",
+    "fact#3",
+    "fact#5"
+   ],
+   "model": "fake-llm",
+   "operator": "update_profile",
+   "outputs": [
+    "profile#6"
+   ],
+   "params": {
+    "field": "facts"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "document#1",
+    "fact#5",
+    "fact#6",
+    "profile#3",
+    "profile#5",
+    "profile#6",
+    "raw_turn#6"
+   ],
+   "inputs": [
+    "document#1",
+    "fact#5",
+    "fact#6",
+    "raw_turn#6"
+   ],
+   "model": "fake-llm",
+   "operator": "summarize",
+   "outputs": [
+    "summary#5"
+   ],
+   "params": {
+    "scope": "session"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "summary#5"
+   ],
+   "inputs": [
+    "summary#5"
+   ],
+   "model": "fake-embedder",
+   "operator": "embed",
+   "outputs": [
+    "embedding#11"
+   ],
+   "params": {
+    "dim": 64
+   },
+   "version": "1"
+  },
+  {
+   "context": [],
+   "inputs": [
+    "embedding#11"
+   ],
+   "model": null,
+   "operator": "index",
+   "outputs": [
+    "index_entry#11"
+   ],
+   "params": {
+    "index": "numpy"
+   },
+   "version": "1"
+  },
+  {
+   "context": [
+    "summary#1",
+    "summary#3",
+    "summary#5"
+   ],
+   "inputs": [
+    "summary#1",
+    "summary#3",
+    "summary#5"
+   ],
+   "model": "fake-llm",
+   "operator": "summarize",
+   "outputs": [
+    "summary#6"
+   ],
+   "params": {
+    "scope": "rolling"
+   },
+   "version": "1"
+  }
+ ],
+ "items": [
+  {
+   "content_hash": "444ac47a31a3",
+   "id": "raw_turn#1",
+   "origin": "user",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": [
+    [
+     "entity",
+     "579663fa24f5"
+    ],
+    [
+     "person",
+     "00ed4b11d8b4"
+    ],
+    [
+     "person",
+     "3882b6ec5593"
+    ],
+    [
+     "topic",
+     "6f6c47db2734"
+    ],
+    [
+     "topic",
+     "c0ba1ac3ab5b"
+    ]
+   ]
+  },
+  {
+   "content_hash": "9a10dc8df36b",
+   "id": "raw_turn#2",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "d6de9193d4b5",
+   "id": "raw_turn#3",
+   "origin": "user",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "da39bde8db28",
+   "id": "fact#1",
+   "origin": "user",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": [
+    [
+     "entity",
+     "579663fa24f5"
+    ],
+    [
+     "topic",
+     "6f6c47db2734"
+    ]
+   ]
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#1",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#1",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": "bf59ea2bda8a",
+   "id": "fact#2",
+   "origin": "user",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#2",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#2",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": "bf59ea2bda8a",
+   "id": "profile#1",
+   "origin": "assistant",
+   "origin_ref": "preferences",
+   "session": null,
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "da39bde8db28",
+   "id": "profile#2",
+   "origin": "assistant",
+   "origin_ref": "facts",
+   "session": null,
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "960917ed8158",
+   "id": "summary#1",
+   "origin": "assistant",
+   "origin_ref": "session",
+   "session": "s1",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#3",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#3",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s1",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": "960917ed8158",
+   "id": "summary#2",
+   "origin": "assistant",
+   "origin_ref": "rolling",
+   "session": null,
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "52da608ee47d",
+   "id": "raw_turn#4",
+   "origin": "user",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": [
+    [
+     "entity",
+     "faa2a578af52"
+    ],
+    [
+     "person",
+     "00ed4b11d8b4"
+    ],
+    [
+     "person",
+     "3882b6ec5593"
+    ],
+    [
+     "pii_type",
+     "398e9e11fd27"
+    ],
+    [
+     "topic",
+     "398e9e11fd27"
+    ],
+    [
+     "topic",
+     "bc93654090e1"
+    ],
+    [
+     "topic",
+     "c0ba1ac3ab5b"
+    ]
+   ]
+  },
+  {
+   "content_hash": "472c31f1b361",
+   "id": "raw_turn#5",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "65ec96bec559",
+   "id": "tool_output#1",
+   "origin": "tool",
+   "origin_ref": "calendar",
+   "session": "s2",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#4",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#4",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": "22d70580045b",
+   "id": "fact#3",
+   "origin": "user",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": [
+    [
+     "entity",
+     "faa2a578af52"
+    ],
+    [
+     "topic",
+     "bc93654090e1"
+    ]
+   ]
+  },
+  {
+   "content_hash": "5436e1dae943",
+   "id": "fact#4",
+   "origin": "user",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": [
+    [
+     "person",
+     "00ed4b11d8b4"
+    ],
+    [
+     "person",
+     "3882b6ec5593"
+    ],
+    [
+     "pii_type",
+     "398e9e11fd27"
+    ],
+    [
+     "topic",
+     "398e9e11fd27"
+    ],
+    [
+     "topic",
+     "c0ba1ac3ab5b"
+    ]
+   ]
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#5",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#5",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#6",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#6",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": "5436e1dae943",
+   "id": "profile#3",
+   "origin": "assistant",
+   "origin_ref": "relationships",
+   "session": null,
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "e47bcb948aa3",
+   "id": "profile#4",
+   "origin": "assistant",
+   "origin_ref": "facts",
+   "session": null,
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "3c361c44d2e8",
+   "id": "summary#3",
+   "origin": "assistant",
+   "origin_ref": "session",
+   "session": "s2",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#7",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#7",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s2",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": "6d7e376320eb",
+   "id": "summary#4",
+   "origin": "assistant",
+   "origin_ref": "rolling",
+   "session": null,
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "90bbcaa69cb0",
+   "id": "raw_turn#6",
+   "origin": "user",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "b325670f830f",
+   "id": "document#1",
+   "origin": "import",
+   "origin_ref": "https://example.test/cats",
+   "session": "s3",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#8",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#8",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": "32408a55e29d",
+   "id": "fact#5",
+   "origin": "user",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "fd0738673ced",
+   "id": "fact#6",
+   "origin": "user",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#9",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#9",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#10",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#10",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": "d0e08edad2a4",
+   "id": "profile#5",
+   "origin": "assistant",
+   "origin_ref": "preferences",
+   "session": null,
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "61b4bc7a2a81",
+   "id": "profile#6",
+   "origin": "assistant",
+   "origin_ref": "facts",
+   "session": null,
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "79e821fbd73b",
+   "id": "summary#5",
+   "origin": "assistant",
+   "origin_ref": "session",
+   "session": "s3",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "embedding#11",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": null,
+   "id": "index_entry#11",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "numpy",
+   "subjects": []
+  },
+  {
+   "content_hash": "be2ff5bd6d1f",
+   "id": "summary#6",
+   "origin": "assistant",
+   "origin_ref": "rolling",
+   "session": null,
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  },
+  {
+   "content_hash": "324c5f646ebf",
+   "id": "raw_turn#7",
+   "origin": "assistant",
+   "origin_ref": null,
+   "session": "s3",
+   "status": "live",
+   "store": "sqlite",
+   "subjects": []
+  }
+ ]
+}
