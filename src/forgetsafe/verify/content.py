@@ -14,9 +14,7 @@ if TYPE_CHECKING:
     from forgetsafe.pipeline.memory import MemoryGraph
 
 FUZZY_RATIO = 90.0
-# Short phrases from templated or boilerplate speech ("I called my manager X") differ by a
-# word or two and still score 90+; fuzzy matching is reserved for spans long enough to be
-# distinctive. Exact matching applies to every span regardless of length.
+# shorter spans collide with near-identical unrelated sentences at ratio 90+
 FUZZY_MIN_LEN = 24
 _FUZZY_TYPES = {"phrase", "entity", "address"}
 

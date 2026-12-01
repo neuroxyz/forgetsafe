@@ -159,9 +159,7 @@ def _save(mg: MemoryGraph, request: ForgetRequest, plan: ForgetPlan, policy: For
                     for s in plan.steps
                 ],
             )
-    # Only a supersede request carries content (the replacement text), which is new
-    # data and stays in the content store until the request completes. Every other
-    # scope can name what is being forgotten, so only the resolved seed ids are kept.
+    # other scopes can name what is being forgotten, so only their seed ids are kept
     if isinstance(request.scope, SupersedeScope):
         mg.text_store.put(
             _payload_key(request.request_id), request.model_dump_json(exclude={"dry_run"})

@@ -140,9 +140,7 @@ def _link_table(name: str) -> Table:
 inputs_t = _link_table("derivation_inputs")
 context_t = _link_table("derivation_context")
 
-# Not in the original table list: a join table is the only way to keep
-# Derivation.output_item_ids relational. item_id is the primary key so an item
-# can have at most one producing derivation.
+# item_id is the primary key: an item has at most one producing derivation
 outputs_t = Table(
     "derivation_outputs",
     metadata,

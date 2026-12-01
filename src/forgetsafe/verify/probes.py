@@ -169,9 +169,7 @@ def build_probes(
             continue
         if it.id in retired or it.id in earlier:
             continue
-        # Derived text (summaries, profiles) mixes forgotten and clean material, and the
-        # spans straddling its joins exist nowhere else, so only user-originated items
-        # and explicit seeds are probed.
+        # derived text mixes forgotten and clean material, so only seeds are probed
         if it.kind in (ItemKind.SUMMARY, ItemKind.PROFILE) and it.id not in seeds:
             continue
         text = mg.text_store.get(it.store_key)  # raw read: the item may already be tombstoned
