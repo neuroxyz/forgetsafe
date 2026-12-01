@@ -87,3 +87,8 @@ def test_env_salt_resolution() -> None:
     assert m1 and m2 and m1 != m2
     # ids outside [A-Za-z0-9_] never read a per-tenant variable
     assert env_salt("a-b", {"FORGETSAFE_SALT_a-b": "x"}) is None
+
+
+def test_ulids_are_strictly_increasing_within_a_millisecond() -> None:
+    ids = [new_ulid() for _ in range(5000)]
+    assert ids == sorted(ids) and len(set(ids)) == len(ids)

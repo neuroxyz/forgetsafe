@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from enum import Enum
@@ -18,10 +19,29 @@ Ulid = Annotated[str, StringConstraints(pattern=ULID_RE.pattern)]
 HexDigest = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
+_ulid_lock = threading.Lock()
+_last_ts = -1
+_last_rand = 0
+
+
 def new_ulid(timestamp_ms: int | None = None) -> str:
-    """Generate a ULID: 48-bit millisecond timestamp plus 80 random bits."""
-    ts = int(time.time() * 1000) if timestamp_ms is None else timestamp_ms
-    value = (ts << 80) | int.from_bytes(os.urandom(10), "big")
+    """Generate a ULID: 48-bit millisecond timestamp plus 80 random bits.
+
+    Ids generated in the same millisecond in this process are strictly
+    increasing, so sorting by id preserves creation order (audit relies on it).
+    """
+    global _last_ts, _last_rand
+    if timestamp_ms is not None:
+        ts, rand = timestamp_ms, int.from_bytes(os.urandom(10), "big")
+    else:
+        with _ulid_lock:
+            ts = int(time.time() * 1000)
+            if ts <= _last_ts:
+                ts, rand = _last_ts, (_last_rand + 1) % (1 << 80)
+            else:
+                rand = int.from_bytes(os.urandom(10), "big")
+            _last_ts, _last_rand = ts, rand
+    value = (ts << 80) | rand
     chars = []
     for _ in range(26):
         chars.append(_CROCKFORD[value & 31])
