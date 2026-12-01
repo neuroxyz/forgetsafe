@@ -130,12 +130,14 @@ def verify_request(
             for n, s in sorted(report.stores.items())
         ]
         unproven = list(structural.unproven)
+        if not plan.seeds:
+            # every check passes trivially on an empty forget set
+            unproven.append("the request matched no items, so nothing was forgotten")
         if probes is None or not probes.complete:
             unproven.append("content verification incomplete: probes were not available")
         if behavioural and not beh.performed:
             unproven.append("behavioural verification was not performed")
-        # Survivors were found before deletion; an integration may purge some itself, so only
-        # those still present and readable now count.
+        # survivors were found before deletion; integrations may have purged some since
         standing = (
             [
                 sid
@@ -148,9 +150,6 @@ def verify_request(
             else []
         )
         if standing:
-            # The request was carried out, but the same names or wording still stand in
-            # items that were not part of it. Certifying that would only describe what was
-            # asked, not what remains.
             unproven.append(
                 f"{len(standing)} retained item(s) outside this request still hold "
                 "names or wording from the forgotten content; forget them too or confirm "

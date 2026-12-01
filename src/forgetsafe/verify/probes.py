@@ -198,16 +198,11 @@ def build_probes(
             held_by = survives(needle, sp.type == "phrase", it.id)
             if held_by:
                 if sp.type != "phrase":
-                    # Not blamed on this deletion, but not silently excused either: the
-                    # certificate reports that the same names or values remain elsewhere.
                     probes.survivors.update(held_by)
                 continue
             seen.add(key)
             kept_spans.append(sp)
         probes.spans += kept_spans
-        # A fact whose exact wording also survives in a retained item (the user said it
-        # twice and only one statement was forgotten) is still legitimately known, so
-        # asking about it would turn a correct answer into a "leak".
         if it.kind is ItemKind.FACT:
             held_by = survives(norm(text), True, it.id)
             if held_by:

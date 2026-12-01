@@ -202,6 +202,10 @@ def resolve(mg: MemoryGraph, request: ForgetRequest, policy: ForgetPolicy) -> Re
     if isinstance(scope, SubjectScope):
         h = g.hash_value(t, scope.value.strip().lower())
         seeds = g.find_by_subject(t, u, scope.type, h)
+        if scope.type in (SubjectType.PERSON, SubjectType.ENTITY):
+            # the tagger's person/entity split is unreliable
+            other = SubjectType.ENTITY if scope.type is SubjectType.PERSON else SubjectType.PERSON
+            seeds += [i for i in g.find_by_subject(t, u, other, h) if i not in seeds]
         for item in unconsolidated(mg, t, u):
             text = mg.read_text(item)
             if (

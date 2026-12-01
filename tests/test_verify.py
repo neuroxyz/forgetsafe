@@ -13,9 +13,9 @@ from forget_helpers import SECRET, U, canon, db_dump, planted
 from forgetsafe import verify, verify_certificate
 from forgetsafe.forget.execute import ForgetResult, forget, resume
 from forgetsafe.forget.plan import Action, ForgetPolicy, PlanStep
-from forgetsafe.forget.resolve import ForgetRequest, ItemScope, SessionScope
+from forgetsafe.forget.resolve import ForgetRequest, ItemScope, SessionScope, SubjectScope
 from forgetsafe.lineage.graph import certificates_t
-from forgetsafe.lineage.model import ItemKind
+from forgetsafe.lineage.model import ItemKind, SubjectType
 from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.pipeline.memory import MemoryGraph
 from forgetsafe.verify.behavioural import check_behavioural
@@ -454,3 +454,27 @@ def test_a_fact_that_still_stands_in_a_retained_item_is_not_probed_as_a_leak() -
     assert cert.behavioural.leak_rate in (0.0, None)  # no false leak ...
     assert cert.status is S.INCOMPLETE  # ... and no silent excuse either
     assert any("retained item(s) outside this request" in r for r in cert.status_reasons)
+
+
+def test_a_request_that_matches_nothing_is_never_verified() -> None:
+    mg, _ = planted()
+    cert = cert_of(run(mg, SubjectScope(type=SubjectType.PERSON, value="Nobody Atall")))
+    assert cert.status is S.INCOMPLETE
+    assert "the request matched no items, so nothing was forgotten" in cert.status_reasons
+    assert cert.counts_by_kind == {}
+
+
+def test_subject_scope_matches_a_name_tagged_as_person_or_entity() -> None:
+    # the offline tagger calls "Zebramark" an entity; asking for a person must still find it
+    mg, ids = planted()
+    plan = forget(
+        mg,
+        ForgetRequest(
+            tenant_id=mg.tenant_id,
+            user_id=U,
+            scope=SubjectScope(type=SubjectType.PERSON, value=SECRET),
+        ),
+    ).plan
+    assert ids["t_secret"] in plan.seeds and ids["f_secret"] in plan.seeds
+    cert = cert_of(run(mg, SubjectScope(type=SubjectType.PERSON, value=SECRET)))
+    assert cert.status is S.VERIFIED
