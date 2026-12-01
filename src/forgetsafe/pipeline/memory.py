@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from forgetsafe.lineage.capture import DerivationBuilder, make_item, record_item
 from forgetsafe.lineage.graph import LineageGraph
 from forgetsafe.lineage.model import ItemKind, MemoryItem, Origin, SubjectTag
-from forgetsafe.pipeline import extractor
+from forgetsafe.pipeline import extractor, profile, summarizer
 from forgetsafe.pipeline.embedder import Embedder, index_item
 from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.pipeline.llm import LLM
@@ -18,6 +19,16 @@ if TYPE_CHECKING:
     pass
 
 _ROLES = {"user": Origin.USER, "assistant": Origin.ASSISTANT}
+
+
+@dataclass
+class SessionResult:
+    """What :meth:`MemoryGraph.end_session` produced."""
+
+    facts: list[MemoryItem] = field(default_factory=list)
+    profile_items: list[MemoryItem] = field(default_factory=list)
+    summary: MemoryItem | None = None
+    rolling: MemoryItem | None = None
 
 
 class MemoryGraph:
@@ -197,5 +208,38 @@ class MemoryGraph:
         """Extract and index facts from items; see :func:`extractor.extract_facts`."""
         return extractor.extract_facts(self, list(turn_ids), list(context_ids))
 
+    def summarize_session(
+        self, user_id: str, session_id: str, inject_ids: Sequence[str] = ()
+    ) -> MemoryItem | None:
+        """Summarize one session; see :func:`summarizer.summarize_session`."""
+        return summarizer.summarize_session(self, user_id, session_id, inject_ids)
 
-__all__ = ["MemoryGraph", "PipelineError"]
+    def rolling_summary(self, user_id: str, inject_ids: Sequence[str] = ()) -> MemoryItem | None:
+        """Summarize across sessions; see :func:`summarizer.rolling_summary`."""
+        return summarizer.rolling_summary(self, user_id, inject_ids)
+
+    def update_profile(self, user_id: str, fact_ids: Sequence[str]) -> list[MemoryItem]:
+        """Fold facts into the profile; see :func:`profile.update_profile`."""
+        return profile.update_profile(self, user_id, fact_ids)
+
+    def get_profile(self, user_id: str) -> dict[str, str]:
+        """Return the current profile as ``{field: text}``."""
+        return profile.get_profile(self, user_id)
+
+    def end_session(self, user_id: str, session_id: str) -> SessionResult:
+        """Run the consolidation pipeline for a finished session.
+
+        Extract facts from new sources, update the profile, summarize the session
+        (with the profile injected into the prompt, hence recorded as context), then
+        refresh the rolling summary.
+        """
+        result = SessionResult()
+        result.facts = self.extract_facts(extractor.pending_source_ids(self, user_id, session_id))
+        result.profile_items = self.update_profile(user_id, [f.id for f in result.facts])
+        injected = [i.id for i in profile.current_profile_items(self, user_id).values()]
+        result.summary = self.summarize_session(user_id, session_id, injected)
+        result.rolling = self.rolling_summary(user_id)
+        return result
+
+
+__all__ = ["MemoryGraph", "PipelineError", "SessionResult"]
