@@ -408,3 +408,91 @@ def test_closure_of_100k_items_under_one_second(tmp_path: pytest.TempPathFactory
     elapsed = time.perf_counter() - start
     assert len(result) == n - 1
     assert elapsed < 1.0, f"closure took {elapsed:.2f}s"
+
+
+def test_find_items_filters_and_hides_tombstones(g: LineageGraph) -> None:
+    a = raw(g)
+    b = record_item(
+        g,
+        kind="document",
+        tenant_id="t",
+        user_id="u2",
+        content="d",
+        store="s",
+        store_key="k",
+        session_id="s1",
+        origin="tool",
+        origin_ref="web",
+    )
+    assert [i.id for i in g.find_items("t")] == [a.id, b.id]
+    assert [i.id for i in g.find_items("t", "u2")] == [b.id]
+    assert [i.id for i in g.find_items("t", kinds=[ItemKind.DOCUMENT])] == [b.id]
+    assert [i.id for i in g.find_items("t", session_id="s1", origin_ref="web")] == [b.id]
+    assert [i.id for i in g.find_items("t", content_hash=a.content_hash)] == [a.id]
+    assert g.find_items("other") == []
+    from forgetsafe.lineage.model import Origin
+
+    assert [i.id for i in g.find_items("t", origin=Origin.TOOL)] == [b.id]
+    g.tombstone([a.id], "r")
+    assert [i.id for i in g.find_items("t")] == [b.id]
+    assert [i.id for i in g.find_items("t", include_tombstoned=True)] == [a.id, b.id]
+
+
+def test_add_subjects_is_idempotent(g: LineageGraph) -> None:
+    a = raw(g)
+    tag = make_subject(g, "t", "topic", "health")
+    g.add_subjects(a.id, [tag])
+    g.add_subjects(a.id, [tag, make_subject(g, "t", "person", "maria")])
+    got = g.get_item(a.id)
+    assert got is not None and len(got.subjects) == 2
+
+
+def test_inputs_consumed_by_operator(g: LineageGraph) -> None:
+    a, b = raw(g), raw(g)
+    derived(g, [a], op=Operator.EXTRACT_FACTS)
+    assert g.inputs_consumed(Operator.EXTRACT_FACTS, [a.id, b.id]) == {a.id}
+    assert g.inputs_consumed(Operator.SUMMARIZE, [a.id]) == set()
+
+
+def test_make_item_accepts_explicit_id(g: LineageGraph) -> None:
+    iid = new_ulid()
+    item = make_item(
+        g,
+        kind="fact",
+        tenant_id="t",
+        user_id="u",
+        content="c",
+        store="s",
+        store_key=iid,
+        item_id=iid,
+    )
+    assert item.id == iid
+
+
+def test_derive_complete_records_prompt_items_as_context(g: LineageGraph) -> None:
+    from forgetsafe.lineage.capture import current_derivation
+    from forgetsafe.pipeline.llm import Completion, Message
+
+    a, seen = raw(g), raw(g)
+
+    class StubLLM:
+        model_id = "stub"
+
+        def complete(self, messages: object, **params: object) -> Completion:
+            return Completion("ok", (seen.id, a.id), "stub")
+
+    out = make_item(
+        g, kind="summary", tenant_id="t", user_id="u", content="s", store="s", store_key="k"
+    )
+    assert current_derivation() is None
+    with g.derive("summarize", inputs=[a]) as d:
+        assert current_derivation() is d
+        d.complete(StubLLM(), [Message("user", "x")])
+        d.add_context([seen, a.id])  # ids already recorded are ignored
+        d.output(out)
+    assert current_derivation() is None
+    got = g.derivation_for_output(out.id)
+    assert got is not None and got.model_id == "stub"
+    assert got.input_item_ids == [a.id] and set(got.context_item_ids) == {a.id, seen.id}
+    # the context edge makes `seen` an ancestor even though it was never an input
+    assert out.id in g.descendants([seen.id])

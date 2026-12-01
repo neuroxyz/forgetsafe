@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextvars import ContextVar, Token
 from datetime import datetime
 from types import TracebackType
-from typing import Any, ParamSpec
+from typing import TYPE_CHECKING, Any, ParamSpec
 
 from forgetsafe.lineage.graph import LineageError, LineageGraph
 from forgetsafe.lineage.hashing import hash_params
@@ -27,6 +28,18 @@ from forgetsafe.lineage.model import (
     new_ulid,
     utcnow,
 )
+
+if TYPE_CHECKING:
+    from forgetsafe.pipeline.llm import LLM, Completion, Message
+
+_ACTIVE: ContextVar[DerivationBuilder | None] = ContextVar(
+    "forgetsafe_active_derivation", default=None
+)
+
+
+def current_derivation() -> DerivationBuilder | None:
+    """Return the derivation being recorded in this context, if any."""
+    return _ACTIVE.get()
 
 
 def make_subject(
@@ -62,9 +75,14 @@ def make_item(
     origin_ref: str | None = None,
     status: ItemStatus = ItemStatus.LIVE,
     created_at: datetime | None = None,
+    item_id: str | None = None,
 ) -> MemoryItem:
-    """Build an item (hashing its content) without persisting it."""
+    """Build an item (hashing its content) without persisting it.
+
+    Pass ``item_id`` when the store key must equal the id.
+    """
     return MemoryItem(
+        id=item_id or new_ulid(),
         kind=ItemKind(kind),
         tenant_id=tenant_id,
         user_id=user_id,
@@ -116,11 +134,32 @@ class DerivationBuilder:
         self._outputs: list[MemoryItem] = []
         self._rollback: list[Callable[[], None]] = []
         self.derivation: Derivation | None = None
+        self._token: Token[DerivationBuilder | None] | None = None
 
     def output(self, item: MemoryItem) -> MemoryItem:
         """Register a new (unpersisted) output item."""
         self._outputs.append(item)
         return item
+
+    def add_context(self, item_ids: Iterable[MemoryItem | str]) -> None:
+        """Record items that were visible to the operator but are not sources."""
+        known = set(self._context)
+        for i in _ids(item_ids):
+            if i not in known:
+                known.add(i)
+                self._context.append(i)
+
+    def complete(self, llm: LLM, messages: Sequence[Message], **params: Any) -> Completion:
+        """Call the model and record every item in the prompt as context.
+
+        This is the only sanctioned way for pipeline code to reach a model, so a
+        prompt can never be sent without its items landing in the lineage.
+        """
+        completion = llm.complete(messages, **params)
+        self.add_context(completion.context_item_ids)
+        if self._model_id is None:
+            self._model_id = completion.model_id
+        return completion
 
     def on_rollback(self, callback: Callable[[], None]) -> None:
         """Run ``callback`` if the derivation is abandoned.
@@ -132,6 +171,7 @@ class DerivationBuilder:
 
     def __enter__(self) -> DerivationBuilder:
         """Begin collecting outputs."""
+        self._token = _ACTIVE.set(self)
         return self
 
     def __exit__(
@@ -141,6 +181,9 @@ class DerivationBuilder:
         tb: TracebackType | None,
     ) -> None:
         """Commit on success; on error undo everything and let the error propagate."""
+        if self._token is not None:
+            _ACTIVE.reset(self._token)
+            self._token = None
         if exc_type is not None:
             self._undo()
             return
@@ -240,6 +283,7 @@ def tracked(
 
 __all__ = [
     "DerivationBuilder",
+    "current_derivation",
     "make_item",
     "make_subject",
     "new_ulid",

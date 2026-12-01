@@ -359,6 +359,84 @@ class LineageGraph:
         """Load one item, or ``None`` if unknown."""
         return self.get_items([item_id]).get(item_id)
 
+    def find_items(
+        self,
+        tenant_id: str,
+        user_id: str | None = None,
+        *,
+        kinds: Iterable[ItemKind] | None = None,
+        session_id: str | None = None,
+        origin: Origin | None = None,
+        origin_ref: str | None = None,
+        content_hash: str | None = None,
+        include_tombstoned: bool = False,
+    ) -> list[MemoryItem]:
+        """Query items of a tenant, oldest first; tombstoned items are hidden by default."""
+        q = select(items_t.c.id).where(items_t.c.tenant_id == tenant_id)
+        if user_id is not None:
+            q = q.where(items_t.c.user_id == user_id)
+        if kinds is not None:
+            q = q.where(items_t.c.kind.in_([k.value for k in kinds]))
+        if session_id is not None:
+            q = q.where(items_t.c.session_id == session_id)
+        if origin is not None:
+            q = q.where(items_t.c.origin == origin.value)
+        if origin_ref is not None:
+            q = q.where(items_t.c.origin_ref == origin_ref)
+        if content_hash is not None:
+            q = q.where(items_t.c.content_hash == content_hash)
+        if not include_tombstoned:
+            q = q.where(items_t.c.status != ItemStatus.TOMBSTONED.value)
+        # ULIDs are monotonic within a process, so id order is creation order.
+        q = q.order_by(items_t.c.created_at, items_t.c.id)
+        with self.engine.connect() as conn:
+            ids = [r[0] for r in conn.execute(q)]
+        found = self.get_items(ids)
+        return [found[i] for i in ids]
+
+    def add_subjects(self, item_id: str, subjects: Iterable[SubjectTag]) -> None:
+        """Attach more subject tags to an item, skipping ones it already has."""
+        with self.engine.begin() as conn:
+            have = {
+                (r[0], r[1])
+                for r in conn.execute(
+                    select(subjects_t.c.type, subjects_t.c.value_hash).where(
+                        subjects_t.c.item_id == item_id
+                    )
+                )
+            }
+            rows = []
+            for tag in subjects:
+                key = (tag.type.value, tag.value_hash)
+                if key not in have:
+                    have.add(key)
+                    rows.append(
+                        {
+                            "item_id": item_id,
+                            "type": tag.type.value,
+                            "value_hash": tag.value_hash,
+                            "confidence": tag.confidence,
+                        }
+                    )
+            if rows:
+                conn.execute(subjects_t.insert(), rows)
+
+    def inputs_consumed(self, operator: Operator, item_ids: Iterable[str]) -> set[str]:
+        """Return which of ``item_ids`` are an input of some derivation using ``operator``."""
+        ids = list(dict.fromkeys(item_ids))
+        out: set[str] = set()
+        with self.engine.connect() as conn:
+            for chunk in _chunks(ids):
+                q = (
+                    select(inputs_t.c.item_id)
+                    .join(derivations_t, derivations_t.c.id == inputs_t.c.derivation_id)
+                    .where(
+                        derivations_t.c.operator == operator.value, inputs_t.c.item_id.in_(chunk)
+                    )
+                )
+                out.update(r[0] for r in conn.execute(q))
+        return out
+
     def set_status(self, item_ids: Iterable[str], status: ItemStatus) -> None:
         """Set the lifecycle status of items (idempotent)."""
         ids = list(item_ids)
