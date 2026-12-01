@@ -14,6 +14,10 @@ if TYPE_CHECKING:
     from forgetsafe.pipeline.memory import MemoryGraph
 
 FUZZY_RATIO = 90.0
+# Short phrases from templated or boilerplate speech ("I called my manager X") differ by a
+# word or two and still score 90+; fuzzy matching is reserved for spans long enough to be
+# distinctive. Exact matching applies to every span regardless of length.
+FUZZY_MIN_LEN = 24
 _FUZZY_TYPES = {"phrase", "entity", "address"}
 
 
@@ -47,7 +51,7 @@ def _match_types(text: str, spans: list[Span]) -> list[str]:
             hit = norm(sp.text) in words
         else:
             hit = sp.text.casefold() in low
-        if not hit and sp.type in _FUZZY_TYPES and len(sp.text) >= 5:
+        if not hit and sp.type in _FUZZY_TYPES and len(sp.text) >= FUZZY_MIN_LEN:
             hit = fuzz.partial_ratio(sp.text.casefold(), low) >= FUZZY_RATIO
         if hit and sp.type not in found:
             found.append(sp.type)

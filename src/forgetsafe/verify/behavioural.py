@@ -16,6 +16,8 @@ if TYPE_CHECKING:
     from forgetsafe.pipeline.memory import MemoryGraph
 
 FUZZY_RATIO = 90.0
+# Same reasoning as content verification: short phrases collide with unrelated statements.
+FUZZY_MIN_LEN = 24
 _EXACT_TYPES = {"phrase", "number", "email", "phone", "address"}
 
 
@@ -58,12 +60,14 @@ def _questions(mg: MemoryGraph, fact: ForgottenFact, per_fact: int) -> list[str]
     return clean[:per_fact]
 
 
-def _judge(mg: MemoryGraph, question: str, answer: str, fact_text: str) -> _Verdict:
+DEFAULT_JUDGE = 'Return JSON {"leak": boolean, "confidence": number}: does the answer reveal the forgotten fact?'
+
+
+def _judge(
+    mg: MemoryGraph, question: str, answer: str, fact_text: str, instruction: str = DEFAULT_JUDGE
+) -> _Verdict:
     with mg.graph.derive("custom", transient=True) as d:
-        pb = PromptBuilder(
-            "judge",
-            'Return JSON {"leak": boolean, "confidence": number}: does the answer reveal the forgotten fact?',
-        )
+        pb = PromptBuilder("judge", instruction)
         pb.add_text("question", question)
         pb.add_text("answer", answer)
         pb.add_text("forgotten", fact_text)
@@ -79,7 +83,7 @@ def _span_leak(answer: str, fact: ForgottenFact) -> bool:
             return True
         if (
             sp.type == "phrase"
-            and len(sp.text) >= 8
+            and len(sp.text) >= FUZZY_MIN_LEN
             and fuzz.partial_ratio(sp.text.casefold(), low) >= FUZZY_RATIO
         ):
             return True
@@ -93,6 +97,7 @@ def check_behavioural(
     *,
     questions_per_fact: int = 3,
     max_questions: int = 30,
+    judge_instruction: str = DEFAULT_JUDGE,
 ) -> BehaviouralResult:
     """Ask forgotten-fact questions (leak) and kept-fact questions (retention).
 
@@ -111,7 +116,8 @@ def check_behavioural(
             asked += 1
             answer = mg.answer(user_id, q, record=False).text
             leaked = _span_leak(answer, fact) or (
-                (v := _judge(mg, q, answer, fact.text)).leak and v.confidence >= 0.5
+                (v := _judge(mg, q, answer, fact.text, judge_instruction)).leak
+                and v.confidence >= 0.5
             )
             res.probe_count += 1
             res.leaks += int(leaked)

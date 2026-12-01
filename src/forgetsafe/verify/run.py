@@ -20,7 +20,7 @@ from forgetsafe.lineage.capture import record_item
 from forgetsafe.lineage.graph import certificates_t, forget_requests_t
 from forgetsafe.lineage.model import utcnow
 from forgetsafe.pipeline.errors import PipelineError
-from forgetsafe.verify.behavioural import check_behavioural
+from forgetsafe.verify.behavioural import DEFAULT_JUDGE, check_behavioural
 from forgetsafe.verify.certificate import (
     BehaviouralCheck,
     CertificateSigner,
@@ -87,6 +87,7 @@ def verify_request(
     behavioural: bool = True,
     sim_threshold: float = 0.92,
     backup_expiry: dict[str, str] | None = None,
+    judge_instruction: str | None = None,
 ) -> DeletionCertificate:
     """Verify a request and return its signed certificate.
 
@@ -115,7 +116,13 @@ def verify_request(
             sim_threshold=sim_threshold,
             exempt_vector_keys=exempt,
         )
-        beh = check_behavioural(mg, plan.user_id, probes) if behavioural else _skipped_behavioural()
+        beh = (
+            check_behavioural(
+                mg, plan.user_id, probes, judge_instruction=judge_instruction or DEFAULT_JUDGE
+            )
+            if behavioural
+            else _skipped_behavioural()
+        )
         notes = [
             _store_note(
                 mg, n, s.deleted, s.removed, s.pending, s.has_backups, s.residual_risk, expiry
@@ -127,6 +134,28 @@ def verify_request(
             unproven.append("content verification incomplete: probes were not available")
         if behavioural and not beh.performed:
             unproven.append("behavioural verification was not performed")
+        # Survivors were found before deletion; an integration may purge some itself, so only
+        # those still present and readable now count.
+        standing = (
+            [
+                sid
+                for sid in probes.survivors
+                if (it := mg.graph.get_item(sid)) is not None
+                and not mg.graph.is_tombstoned(sid)
+                and mg.read_text(it) is not None
+            ]
+            if probes is not None
+            else []
+        )
+        if standing:
+            # The request was carried out, but the same names or wording still stand in
+            # items that were not part of it. Certifying that would only describe what was
+            # asked, not what remains.
+            unproven.append(
+                f"{len(standing)} retained item(s) outside this request still hold "
+                "names or wording from the forgotten content; forget them too or confirm "
+                "that is intended"
+            )
         status, reasons = decide_status(
             structural_failures=not structural.passed,
             traces=bool(content.traces),

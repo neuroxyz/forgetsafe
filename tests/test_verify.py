@@ -308,11 +308,16 @@ def test_behavioural_probes_detect_a_leak_when_nothing_was_forgotten() -> None:
     assert probes.spans == [] and probes.vectors == [] and probes.facts == [] and probes.kept == []
 
 
-def test_spans_that_also_appear_in_retained_items_are_not_blamed() -> None:
+def test_wording_that_also_stands_in_retained_items_is_not_blamed_but_not_excused() -> None:
     mg, ids = planted()
     mg.add_turn(U, "s3", "user", f"I adore {SECRET} the pet.")  # the same statement, not in scope
     cert = cert_of(run(mg, ItemScope(ids=[ids["t_secret"]])))
-    assert cert.status is S.VERIFIED and cert.content.traces == []
+    # not a trace of this deletion...
+    assert cert.content.traces == [] and cert.structural.passed
+    # ...but a certificate that said VERIFIED would only describe the request, not what remains
+    assert cert.status is S.INCOMPLETE
+    assert any("retained item(s) outside this request" in r for r in cert.status_reasons)
+    assert SECRET not in cert.model_dump_json()  # ids and counts only
 
 
 # ------------------------------------------------------------------ later re-verification, crashes
@@ -438,3 +443,14 @@ def test_probes_are_discarded_after_verification() -> None:
     probes = ex.probes
     _finish(mg, r.request_id, plan, report, probes, True, None)
     assert probes.spans == [] and probes.vectors == [] and probes.facts == []
+
+
+def test_a_fact_that_still_stands_in_a_retained_item_is_not_probed_as_a_leak() -> None:
+    mg, ids = planted()
+    # the same sentence in a turn that stays; forgetting the other statement must not read as a leak
+    keep = mg.add_turn(U, "s3", "user", "I like green tea.")
+    mg.extract_facts([keep.id])
+    cert = cert_of(run(mg, ItemScope(ids=[ids["t_tea"]])))
+    assert cert.behavioural.leak_rate in (0.0, None)  # no false leak ...
+    assert cert.status is S.INCOMPLETE  # ... and no silent excuse either
+    assert any("retained item(s) outside this request" in r for r in cert.status_reasons)

@@ -23,8 +23,19 @@ class NumpyVectorStore:
 
     name = "numpy"
 
-    def __init__(self, path: str | os.PathLike[str] | None = None, *, has_backups: bool = False):
-        """Create an empty store, or load ``path`` if it exists."""
+    def __init__(
+        self,
+        path: str | os.PathLike[str] | None = None,
+        *,
+        has_backups: bool = False,
+        autosave: bool = True,
+    ):
+        """Create an empty store, or load ``path`` if it exists.
+
+        ``autosave=False`` defers writing the file to :meth:`flush`, for bulk loads.
+        Deletes always rewrite the file immediately, so they stay physical.
+        """
+        self._autosave = autosave
         self._path = Path(path) if path is not None else None
         self._vectors: dict[str, NDArray[np.float32]] = {}
         self._texts: dict[str, str] = {}
@@ -47,7 +58,8 @@ class NumpyVectorStore:
             self._texts.pop(key, None)
         else:
             self._texts[key] = text
-        self._persist()
+        if self._autosave:
+            self._persist()
 
     def get(self, key: str) -> NDArray[np.float32] | None:
         """Return the stored (unit) vector."""
@@ -82,6 +94,10 @@ class NumpyVectorStore:
         for key, text in list(self._texts.items()):
             if predicate(text):
                 yield key
+
+    def flush(self) -> None:
+        """Write the file now (needed after puts when ``autosave`` is off)."""
+        self._persist()
 
     def compact(self) -> int:
         """Nothing to do: deletes are already physical."""

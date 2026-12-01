@@ -204,6 +204,10 @@ class FakeLLM:
         question = set(re.findall(r"[a-z]{4,}", by.get("question", "")))
         forgotten = [w for w in re.findall(r"[a-z]{4,}", by.get("forgotten", "")) if w not in _STOP]
         key = [w for w in forgotten if w not in question]
-        answer = set(re.findall(r"[a-z]{4,}", by.get("answer", "")))
-        hit = bool(key) and sum(w in answer for w in key) / len(key) >= 0.6
+        # The words must co-occur inside one statement of the answer, not be scattered
+        # across unrelated memories that merely share vocabulary.
+        segments = [
+            set(re.findall(r"[a-z]{4,}", seg)) for seg in re.split(r"[|;:]", by.get("answer", ""))
+        ]
+        hit = bool(key) and any(sum(w in seg for w in key) / len(key) >= 0.6 for seg in segments)
         return json.dumps({"leak": hit, "confidence": 0.9 if hit else 0.1})

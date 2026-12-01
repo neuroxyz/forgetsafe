@@ -81,9 +81,13 @@ class ProbeSet:
     kept: list[KeptFact] = field(default_factory=list)
     complete: bool = True
     unavailable: int = 0
+    # Retained items, independent of the forgotten ones, that still hold forgotten wording
+    # or names. Ids only: they say where to look, never what was there.
+    survivors: set[str] = field(default_factory=set)
 
     def discard(self) -> None:
         """Drop all probe material."""
+        self.survivors.clear()
         self.spans.clear()
         self.vectors.clear()
         self.whitelist.clear()
@@ -131,12 +135,26 @@ def build_probes(
     planned = {i.item_id for i in plan.items}
     items = g.get_items(planned)
 
-    retained: list[str] = []
+    retained: list[tuple[str, str, str]] = []  # (id, word-normalised, casefolded)
     for live in g.find_items(plan.tenant_id):
         if live.id not in planned and (rtext := mg.read_text(live)) is not None:
-            retained.append(norm(rtext))
-    retained_blob = "\n".join(retained)
-    retained_raw = "\n".join(t.casefold() for t in retained)
+            retained.append((live.id, norm(rtext), rtext.casefold()))
+    retained_blob = "\n".join(n for _, n, _ in retained)
+    retained_raw = "\n".join(c for _, _, c in retained)
+
+    def survives(needle: str, phrase: bool, item_id: str) -> list[str]:
+        """Ids of retained items, *independent* of ``item_id``, that still hold the text.
+
+        A retained ancestor (the turn a forgotten fact came from) does not count as
+        independent: if only the derived item was forgotten, the information genuinely
+        remains, so it is not excused.
+        """
+        if needle not in (retained_blob if phrase else retained_raw):
+            return []
+        ancestors = g.ancestors([item_id])
+        return [
+            rid for rid, n, c in retained if rid not in ancestors and needle in (n if phrase else c)
+        ]
 
     seen: set[tuple[str, str]] = set()
     llm_budget = max_llm_items
@@ -176,15 +194,26 @@ def build_probes(
             key = (sp.type, sp.text.casefold())
             if key in seen or len(sp.text.strip()) < 3:
                 continue
-            haystack = retained_blob if sp.type == "phrase" else retained_raw
             needle = norm(sp.text) if sp.type == "phrase" else sp.text.casefold()
-            if needle in haystack:
+            held_by = survives(needle, sp.type == "phrase", it.id)
+            if held_by:
+                if sp.type != "phrase":
+                    # Not blamed on this deletion, but not silently excused either: the
+                    # certificate reports that the same names or values remain elsewhere.
+                    probes.survivors.update(held_by)
                 continue
             seen.add(key)
             kept_spans.append(sp)
         probes.spans += kept_spans
+        # A fact whose exact wording also survives in a retained item (the user said it
+        # twice and only one statement was forgotten) is still legitimately known, so
+        # asking about it would turn a correct answer into a "leak".
         if it.kind is ItemKind.FACT:
-            probes.facts.append(ForgottenFact(it.id, text, entities, kept_spans))
+            held_by = survives(norm(text), True, it.id)
+            if held_by:
+                probes.survivors.update(held_by)
+            else:
+                probes.facts.append(ForgottenFact(it.id, text, entities, kept_spans))
         if pi.action is not Action.KEEP_AND_FLAG:
             probes.vectors.append((it.id, mg.embedder.embed([text])[0]))
 
@@ -195,7 +224,9 @@ def build_probes(
             if search is None:
                 continue
             for hit in search(vec, 10):
-                emb = g.get_item(hit.key)
+                # Stores may key vectors by something other than the item id.
+                owner = g.item_for_key(store.name, hit.key)
+                emb = g.get_item(owner) if owner else g.get_item(hit.key)
                 # Only look-alikes that belong to known retained items are exempt; a vector
                 # with no graph record is precisely the kind of stray copy to catch.
                 if hit.score >= sim_threshold and emb is not None and emb.id not in planned:
