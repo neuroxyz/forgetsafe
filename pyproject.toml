@@ -32,6 +32,8 @@ mem0 = ["mem0ai"]
 letta = ["letta>=0.16,<0.17; python_version >= '3.11'", "asyncpg; python_version >= '3.11'", "pgvector; python_version >= '3.11'", "pg8000; python_version >= '3.11'", "psycopg2-binary; python_version >= '3.11'"]
 langgraph = ["langgraph"]
 all = ["forgetsafe[faiss,chroma,qdrant,pgvector,st,server,mem0,letta,langgraph]"]
+bench = ["matplotlib"]
+docs = ["mkdocs-material", "mkdocstrings[python]"]
 dev = ["pytest", "pytest-asyncio", "hypothesis", "ruff", "mypy", "coverage", "httpx"]
 
 [tool.hatch.build.targets.wheel]
