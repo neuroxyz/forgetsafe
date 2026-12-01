@@ -1,0 +1,11 @@
+.git
+.venv
+.github
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+tests
+benchmarks/results
+CLAUDE.md
+.claude

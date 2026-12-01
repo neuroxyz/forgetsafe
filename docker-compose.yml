@@ -1,0 +1,46 @@
+# ForgetSafe API with PostgreSQL (lineage graph) and Qdrant (vectors).
+# Start:  docker compose up --build -d      Demo:  python examples/quickstart_demo.py
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: forgetsafe
+      POSTGRES_PASSWORD: forgetsafe
+      POSTGRES_DB: forgetsafe
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forgetsafe"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+
+  qdrant:
+    image: qdrant/qdrant:v1.17.0
+    volumes: ["qdrant:/qdrant/storage"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    depends_on:
+      postgres: {condition: service_healthy}
+      qdrant: {condition: service_healthy}
+    environment:
+      # Change the key before exposing the API: format is "tenant:key,tenant2:key2".
+      FORGETSAFE_API_KEYS: "demo:demo-key"
+      FORGETSAFE_DB_URL: postgresql+psycopg://forgetsafe:forgetsafe@postgres:5432/forgetsafe
+      FORGETSAFE_VECTOR: qdrant
+      FORGETSAFE_QDRANT_URL: http://qdrant:6333
+      # Offline fake models by default; point these at a real endpoint for production:
+      # FORGETSAFE_LLM_BASE_URL: http://host.docker.internal:11434/v1
+      # FORGETSAFE_LLM_MODEL: llama3.1
+    ports: ["8080:8080"]
+    volumes: ["data:/data"]
+
+volumes:
+  pgdata:
+  qdrant:
+  data:
