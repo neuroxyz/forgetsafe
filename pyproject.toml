@@ -28,7 +28,8 @@ pgvector = ["pgvector", "psycopg[binary]"]
 st = ["sentence-transformers"]
 server = ["fastapi", "uvicorn", "typer"]
 mem0 = ["mem0ai"]
-letta = ["letta"]
+# The Python server package needs 3.11+; on 3.10 the name resolves to an unrelated binary.
+letta = ["letta>=0.16,<0.17; python_version >= '3.11'", "asyncpg; python_version >= '3.11'", "pgvector; python_version >= '3.11'", "pg8000; python_version >= '3.11'", "psycopg2-binary; python_version >= '3.11'"]
 langgraph = ["langgraph"]
 all = ["forgetsafe[faiss,chroma,qdrant,pgvector,st,server,mem0,letta,langgraph]"]
 dev = ["pytest", "pytest-asyncio", "hypothesis", "ruff", "mypy", "coverage", "httpx"]
@@ -38,6 +39,7 @@ packages = ["src/forgetsafe"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = [".", "tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
