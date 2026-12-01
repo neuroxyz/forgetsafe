@@ -9,12 +9,14 @@ Tested with `langgraph` 1.2.24 (`langgraph-checkpoint` 4.3.2), `langgraph-checkp
 Install with `pip install "forgetsafe[langgraph]"`.
 
 ```python
-store = ForgetSafeStore(InMemoryStore(index={...}), tenant_id="acme", graph_db_url="sqlite:///lineage.db")
+store = ForgetSafeStore(
+    InMemoryStore(index={...}), tenant_id="acme", graph_db_url="sqlite:///lineage.db"
+)
 store.put(("memories", "alice", "notes"), "k", {"text": "..."})
-with store.track_context():                       # what the agent reads here is "in context"
+with store.track_context():  # what the agent reads here is "in context"
     hits = store.search(("memories", "alice", "notes"), query="...")
     store.put(("memories", "alice", "summary"), "s", {"text": "..."})
-store.forget_namespace(("memories", "alice"), requested_by="alice")   # one certificate per user
+store.forget_namespace(("memories", "alice"), requested_by="alice")  # one certificate per user
 ```
 
 Use the wrapper wherever the agent uses its store (`graph.compile(store=store)`). It

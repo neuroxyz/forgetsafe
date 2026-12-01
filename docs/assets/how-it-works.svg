@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" role="img" aria-labelledby="t d" font-family="system-ui, sans-serif" font-size="13">
+  <title id="t">How ForgetSafe follows data</title>
+  <desc id="d">A forgotten raw turn feeds a fact, a summary and an embedding. A profile that held the fact was only in the prompt of a later summary, a context edge. Mixed items are rebuilt from clean inputs; the rest is deleted.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker>
+    <marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
+  </defs>
+  <style>
+    .n{fill:#fff;stroke:#57606a;stroke-width:1.4}
+    .bad{fill:#ffebe9;stroke:#cf222e;stroke-width:1.8}
+    .mix{fill:#fff8c5;stroke:#9a6700;stroke-width:1.8}
+    .ok{fill:#dafbe1;stroke:#1a7f37;stroke-width:1.4}
+    .e{stroke:#57606a;stroke-width:1.4;fill:none}
+    .x{stroke:#9a6700;stroke-width:1.6;stroke-dasharray:6 4;fill:none}
+    text{fill:#1f2328}
+    .cap{fill:#57606a;font-size:12px}
+    @media (prefers-color-scheme: dark){
+      .n{fill:#161b22;stroke:#8b949e}.bad{fill:#3d1f20;stroke:#ff7b72}.mix{fill:#3b2e12;stroke:#d29922}.ok{fill:#12261a;stroke:#3fb950}
+      .e{stroke:#8b949e}.x{stroke:#d29922} text{fill:#e6edf3} .cap{fill:#8b949e}
+    }
+  </style>
+
+  <text x="20" y="24" class="cap">1. input edges: what a thing was made from</text>
+  <rect class="bad" x="20" y="50" width="130" height="44" rx="8"/><text x="85" y="77" text-anchor="middle">raw turn (forgotten)</text>
+  <rect class="n"   x="20" y="150" width="130" height="44" rx="8"/><text x="85" y="177" text-anchor="middle">raw turn (kept)</text>
+
+  <rect class="bad" x="230" y="50" width="120" height="44" rx="8"/><text x="290" y="77" text-anchor="middle">fact A</text>
+  <rect class="n"   x="230" y="150" width="120" height="44" rx="8"/><text x="290" y="177" text-anchor="middle">fact B</text>
+
+  <rect class="mix" x="430" y="100" width="130" height="44" rx="8"/><text x="495" y="127" text-anchor="middle">session summary</text>
+  <rect class="bad" x="430" y="20" width="130" height="44" rx="8"/><text x="495" y="47" text-anchor="middle">embedding of A</text>
+  <rect class="mix" x="430" y="200" width="130" height="44" rx="8"/><text x="495" y="227" text-anchor="middle">profile (A + B)</text>
+
+  <rect class="mix" x="610" y="150" width="130" height="44" rx="8"/><text x="675" y="177" text-anchor="middle">later summary</text>
+
+  <path class="e" d="M150 72 H228" marker-end="url(#a)"/>
+  <path class="e" d="M150 172 H228" marker-end="url(#a)"/>
+  <path class="e" d="M350 72 L428 118" marker-end="url(#a)"/>
+  <path class="e" d="M350 172 L428 128" marker-end="url(#a)"/>
+  <path class="e" d="M350 66 L428 46" marker-end="url(#a)"/>
+  <path class="e" d="M350 84 L428 214" marker-end="url(#a)"/>
+  <path class="e" d="M350 180 L428 226" marker-end="url(#a)"/>
+  <path class="x" d="M560 224 C 600 224, 610 200, 640 196" marker-end="url(#c)"/>
+  <text x="590" y="250" class="cap">context edge: in the prompt,</text>
+  <text x="590" y="266" class="cap">not a source</text>
+
+  <text x="20" y="300" class="cap">2. closure over input and context edges, classified per item:</text>
+  <rect class="bad" x="20" y="312" width="16" height="16" rx="3"/><text x="44" y="325">fully tainted: delete</text>
+  <rect class="mix" x="200" y="312" width="16" height="16" rx="3"/><text x="224" y="325">mixed or context only: rebuild from clean inputs</text>
+  <rect class="ok"  x="500" y="312" width="16" height="16" rx="3"/><text x="524" y="325">untouched</text>
+  <text x="20" y="348" class="cap">3. tombstone, delete, rebuild, re-embed, compact, then verify and sign a certificate</text>
+</svg>

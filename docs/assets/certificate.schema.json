@@ -1,0 +1,398 @@
+{
+  "$defs": {
+    "BehaviouralCheck": {
+      "additionalProperties": false,
+      "description": "Questions put to the agent.",
+      "properties": {
+        "leak_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Leak Rate"
+        },
+        "leaks": {
+          "default": 0,
+          "title": "Leaks",
+          "type": "integer"
+        },
+        "performed": {
+          "title": "Performed",
+          "type": "boolean"
+        },
+        "probe_count": {
+          "default": 0,
+          "title": "Probe Count",
+          "type": "integer"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "retention_probes": {
+          "default": 0,
+          "title": "Retention Probes",
+          "type": "integer"
+        },
+        "retention_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retention Rate"
+        }
+      },
+      "required": [
+        "performed"
+      ],
+      "title": "BehaviouralCheck",
+      "type": "object"
+    },
+    "CertificateStatus": {
+      "description": "Overall outcome. ``INCOMPLETE`` means something could not be proven.",
+      "enum": [
+        "VERIFIED",
+        "VERIFIED_WITH_PENDING",
+        "FAILED",
+        "INCOMPLETE"
+      ],
+      "title": "CertificateStatus",
+      "type": "string"
+    },
+    "ContentCheck": {
+      "additionalProperties": false,
+      "description": "String and embedding search over remaining stores.",
+      "properties": {
+        "embeddings_checked": {
+          "default": 0,
+          "title": "Embeddings Checked",
+          "type": "integer"
+        },
+        "performed": {
+          "title": "Performed",
+          "type": "boolean"
+        },
+        "probes": {
+          "default": 0,
+          "title": "Probes",
+          "type": "integer"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "stores_scanned": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stores Scanned",
+          "type": "array"
+        },
+        "traces": {
+          "items": {
+            "$ref": "#/$defs/TraceRecord"
+          },
+          "title": "Traces",
+          "type": "array"
+        }
+      },
+      "required": [
+        "performed"
+      ],
+      "title": "ContentCheck",
+      "type": "object"
+    },
+    "StoreNote": {
+      "additionalProperties": false,
+      "description": "What happened in one store, in words a compliance reader can use.",
+      "properties": {
+        "deleted": {
+          "title": "Deleted",
+          "type": "integer"
+        },
+        "has_backups": {
+          "title": "Has Backups",
+          "type": "boolean"
+        },
+        "pending": {
+          "title": "Pending",
+          "type": "integer"
+        },
+        "removed": {
+          "title": "Removed",
+          "type": "integer"
+        },
+        "residual_risk": {
+          "default": "",
+          "title": "Residual Risk",
+          "type": "string"
+        },
+        "store": {
+          "title": "Store",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "store",
+        "deleted",
+        "removed",
+        "pending",
+        "has_backups",
+        "summary"
+      ],
+      "title": "StoreNote",
+      "type": "object"
+    },
+    "StructuralCheck": {
+      "additionalProperties": false,
+      "description": "Tombstone / removal / rederivation checks.",
+      "properties": {
+        "checked": {
+          "title": "Checked",
+          "type": "integer"
+        },
+        "failures": {
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "Failures",
+          "type": "array"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "passed",
+        "checked"
+      ],
+      "title": "StructuralCheck",
+      "type": "object"
+    },
+    "TraceRecord": {
+      "additionalProperties": false,
+      "description": "A suspected surviving trace: where it is and what kind of span matched.",
+      "properties": {
+        "item_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Item Id"
+        },
+        "span_type": {
+          "title": "Span Type",
+          "type": "string"
+        },
+        "store": {
+          "title": "Store",
+          "type": "string"
+        },
+        "store_key": {
+          "title": "Store Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item_id",
+        "store",
+        "store_key",
+        "span_type"
+      ],
+      "title": "TraceRecord",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The certificate body plus an Ed25519 signature over its canonical JSON.",
+  "properties": {
+    "backups": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Backups",
+      "type": "array"
+    },
+    "behavioural": {
+      "$ref": "#/$defs/BehaviouralCheck"
+    },
+    "certificate_id": {
+      "title": "Certificate Id",
+      "type": "string"
+    },
+    "completed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Completed At"
+    },
+    "content": {
+      "$ref": "#/$defs/ContentCheck"
+    },
+    "counts_by_kind": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Counts By Kind",
+      "type": "object"
+    },
+    "counts_by_store": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "type": "integer"
+        },
+        "type": "object"
+      },
+      "title": "Counts By Store",
+      "type": "object"
+    },
+    "forgetsafe_version": {
+      "default": "0.0.1",
+      "title": "Forgetsafe Version",
+      "type": "string"
+    },
+    "key_id": {
+      "default": "",
+      "title": "Key Id",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "rederived_item_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Rederived Item Ids",
+      "type": "array"
+    },
+    "removed_hashes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Removed Hashes",
+      "type": "array"
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    },
+    "requested_at": {
+      "format": "date-time",
+      "title": "Requested At",
+      "type": "string"
+    },
+    "requested_by": {
+      "title": "Requested By",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "scope_type": {
+      "title": "Scope Type",
+      "type": "string"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Signature"
+    },
+    "status": {
+      "$ref": "#/$defs/CertificateStatus"
+    },
+    "status_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Status Reasons",
+      "type": "array"
+    },
+    "store_notes": {
+      "items": {
+        "$ref": "#/$defs/StoreNote"
+      },
+      "title": "Store Notes",
+      "type": "array"
+    },
+    "structural": {
+      "$ref": "#/$defs/StructuralCheck"
+    },
+    "tenant_id": {
+      "title": "Tenant Id",
+      "type": "string"
+    },
+    "user_hash": {
+      "title": "User Hash",
+      "type": "string"
+    },
+    "verified_at": {
+      "format": "date-time",
+      "title": "Verified At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id",
+    "tenant_id",
+    "user_hash",
+    "scope_type",
+    "reason",
+    "requested_by",
+    "requested_at",
+    "completed_at",
+    "verified_at",
+    "counts_by_kind",
+    "counts_by_store",
+    "removed_hashes",
+    "rederived_item_ids",
+    "store_notes",
+    "structural",
+    "content",
+    "behavioural",
+    "status",
+    "status_reasons"
+  ],
+  "title": "DeletionCertificate",
+  "type": "object"
+}

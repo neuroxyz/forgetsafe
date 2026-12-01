@@ -1,3 +1,131 @@
 # ForgetSafe
 
-ForgetSafe is a work-in-progress Python library that adds lineage-complete deletion to AI agent memory: when a user asks an agent to forget something, it removes the raw conversation turns and everything derived from them (facts, summaries, profiles, embeddings, vector index entries, caches), regenerates mixed summaries from the remaining sources, and produces a verifiable deletion certificate.
+ForgetSafe makes AI agent memory truly forgettable: one request removes a memory from raw logs, extracted facts, summaries, profiles, vector indexes and caches, and proves it with a signed certificate.
+
+![How ForgetSafe follows data](docs/assets/how-it-works.svg)
+
+## Quickstart
+
+Offline, with deterministic fakes (no model, no network):
+
+```python
+from forgetsafe import ForgetRequest, forget
+from forgetsafe.forget.resolve import ItemScope
+from forgetsafe.testing.fixtures import make_memory_graph
+
+memory = make_memory_graph()
+turn = memory.add_turn("u1", "s1", "user", "I adore Zebramark the pet. I like green tea.")
+memory.end_session("u1", "s1")
+
+request = ForgetRequest(
+    tenant_id="tenant-a", user_id="u1", scope=ItemScope(ids=[turn.id]), dry_run=False
+)
+result = forget(memory, request)
+print(result.certificate.status)  # VERIFIED
+```
+
+The same with Mem0:
+
+```python
+from mem0 import Memory
+from forgetsafe.forget.resolve import ItemScope
+from forgetsafe.integrations.mem0 import ForgetSafeMem0
+from forgetsafe.pipeline.llm import OpenAICompatibleLLM
+
+fs = ForgetSafeMem0(Memory(), tenant_id="acme", llm=OpenAICompatibleLLM("gpt-4o-mini"))
+secret = fs.add("I adore Zebramark the pet.", user_id="ann", run_id="s1")["forgetsafe"]
+result = fs.forget(ItemScope(ids=secret["raw_item_ids"]), user_id="ann")
+print(result.certificate.status)
+```
+
+`dry_run` defaults to `True`: you get a plan (ids and kinds only) and nothing changes. See the [quickstart](docs/quickstart.md) for Docker, the REST API and the CLI.
+
+## Why deleting the raw text is not enough
+
+Agent memory is derived. A turn becomes a fact; facts feed a profile and summaries; each is embedded; retrieval results are cached. ForgetSafe records which item came from which, and which items were merely visible when something was produced (**context lineage**), then follows both kinds of edge.
+
+## ForgetBench results
+
+A seeded, fully synthetic benchmark (20 personas x 3 seeds, offline fakes; held-out calibration; 95% bootstrap CIs). Lower is better
+for leak, trace and over-deletion.
+
+| System | n | Leak rate | Trace rate | Retention | Over-deletion | LLM calls | Tokens | Wall s | Cert accuracy | False VERIFIED |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B0 raw turns only | 360 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.50 [0.41, 0.60] | n/a | n/a |
+| B1 + direct vectors | 360 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.60 [0.50, 0.72] | n/a | n/a |
+| B2 + direct children | 360 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.79 [0.66, 0.93] | n/a | n/a |
+| B3 full input lineage, no rederivation | 360 | 24.0% [19.7, 28.5] | 81.4% [77.2, 85.3] | 96.6% [95.9, 97.3] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.92 [0.81, 1.05] | n/a | n/a |
+| ForgetSafe (same seeds) | 360 | 0.0% [0.0, 0.0] | 35.6% [30.8, 40.3] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 64.7 [61.4, 67.9] | 14970 [14386, 15598] | 4.93 [4.60, 5.27] | 69.2% [64.4, 73.9] | 0.0% [0.0, 0.0] |
+| ForgetSafe (native scope) | 360 | 16.7% [13.1, 20.6] | 35.6% [30.8, 40.3] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 62.9 [59.5, 66.2] | 14631 [14048, 15242] | 4.78 [4.48, 5.09] | 69.2% [64.4, 73.9] | 0.0% [0.0, 0.0] |
+
+![Leak rate against retention](docs/assets/leak_vs_retention.png)
+
+Deleting raw text (B0), plus its vectors (B1), plus direct children (B2) leaves every forgotten fact answerable. Following input lineage
+only (B3) still leaks through context-only contamination. ForgetSafe leaked nothing and never certified a deletion that was not clean
+(0 false `VERIFIED` in 720 certificates), but its certificates were `FAILED` on many clean deletions (69% agreement with ground truth) because the
+embedding-similarity signal is degenerate with the offline fake embedder. These numbers use fakes, not a real model; see
+[KNOWN_LIMITATIONS.md](benchmarks/KNOWN_LIMITATIONS.md) for every failure, including two verifier bugs found and fixed along the way.
+
+Library delete API versus the same library wrapped by ForgetSafe:
+
+| library | backend | arm | leak | trace exact | trace casefold | retention | certificate |
+|---|---|---|---|---|---|---|---|
+| mem0 2.2.1 | qdrant-sqlite | native | no | yes | yes | 1.00 | n/a |
+| mem0 2.2.1 | qdrant-sqlite | wrapped | no | no | no | 1.00 | VERIFIED |
+| langgraph 1.2.24 | sqlite | native | no | yes | yes | 1.00 | n/a |
+| langgraph 1.2.24 | sqlite | wrapped | no | no | no | 1.00 | VERIFIED |
+| langgraph 1.2.24 | memory | native | no | no | no | 1.00 | n/a |
+| langgraph 1.2.24 | memory | wrapped | no | no | no | 1.00 | VERIFIED |
+| letta 0.16.8 | postgres | native | no | yes | yes | 0.67 | n/a |
+| letta 0.16.8 | postgres | wrapped | no | yes | yes | 0.67 | VERIFIED_WITH_PENDING |
+
+Mem0's own `delete` leaves the deleted text in its history database; Letta's leaves block history and prompt copies, and PostgreSQL's write-ahead log
+still holds the secret after either arm. Reproduce with `python -m benchmarks.run --quick` ([details](benchmarks/README.md)).
+
+
+## How it works
+
+1. **Lineage graph.** Every item, derivation and the context an operator saw is stored as ids and salted hashes, never content. Closure over 100k items takes about 0.3 s on SQLite.
+2. **Context lineage.** A summary written while a profile was in its prompt can repeat that profile even though the profile was never a source. Deletion follows input and context edges.
+3. **Rederivation.** Fully tainted items are deleted. Items that mixed forgotten and clean material are rebuilt from the clean inputs with the original operator.
+4. **Verification.** Structural, content (exact, fuzzy, embedding) and behavioural checks, then an Ed25519-signed [certificate](docs/certificate.md) whose status is never better than what was proven.
+
+Execution is write-ahead and idempotent, so an interrupted request resumes where it stopped; writers for that user wait, and derivations from forgotten items are rejected inside the database transaction.
+
+## Use cases
+
+Personal assistants, health apps (consent withdrawal), enterprise copilots, customer support, tutoring, poisoned-memory cleanup (remove a bad tool output and everything it influenced) and fact correction (`SupersedeScope`).
+
+## Stores and integrations
+
+SQLite, numpy, FAISS, Chroma, Qdrant and pgvector, each reporting honestly whether a delete is physical or pending compaction ([deletion guarantees](docs/stores.md)). Integrations for [Mem0](docs/integrations/mem0.md), [Letta](docs/integrations/letta.md) and [LangGraph](docs/integrations/langgraph.md) record lineage, delete through the library's API and through its underlying stores, and surface what the library's own delete leaves behind.
+
+## Compliance notes
+
+Certificates are engineering evidence that can support erasure requests under GDPR Art. 17 (right to erasure), the CCPA right to delete and India's DPDP Act. They record what was removed, from which stores, what could not be proven, and when backups expire. **This is engineering support, not legal advice.** A certificate does not cover backups, provider-side logs of hosted model APIs, or copies outside the system; consult counsel for what your obligations require.
+
+## Related work
+
+- *AfterDeleteBench* audits post-deletion information persistence in LLM agents with synthetic exact-string secrets ([arXiv 2610.31366](https://arxiv.org/pdf/2610.31366)).
+- *Forgetting Residue Score* measures post-deletion leakage across memory tiers and reports that deleting raw chunks alone leaves secrets in derived summaries ([arXiv 2606.10062](https://arxiv.org/html/2606.10062)).
+- *Can Agents Forget When Asked?* benchmarks whether memory systems act on natural-language deletion requests ([arXiv 2610.18052](https://arxiv.org/pdf/2610.18052)).
+- *MemCut* ([arXiv 2610.21405](https://arxiv.org/pdf/2610.21405)) and *MemLeak* ([arXiv 2606.29788](https://arxiv.org/pdf/2606.29788)) study leaks through derived and linked data in agent memory.
+
+These are measurement and diagnosis papers; the descriptions above come from their abstracts and were not independently reproduced. Memory systems such as Mem0, Letta and LangGraph store and update memory; ForgetSafe adds lineage and verified deletion on top of them rather than replacing them.
+
+## Roadmap
+
+**Tier 2 (planned, not implemented):** consolidating memory into sharded LoRA adapters with exact deletion by retraining only the affected shards.
+
+## Limitations
+
+ForgetSafe cannot reach backups or provider-side logs of hosted model APIs, and integrations without context lineage fall back to input-only lineage. The benchmark's own failures are recorded in [KNOWN_LIMITATIONS.md](benchmarks/KNOWN_LIMITATIONS.md); the [threat model](docs/threat-model.md) lists what is out of scope.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+ruff check . && ruff format --check . && mypy && pytest
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report privacy bugs as described in [SECURITY.md](SECURITY.md). MIT licensed.

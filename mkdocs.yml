@@ -1,0 +1,44 @@
+site_name: ForgetSafe
+site_description: Lineage-complete deletion for AI agent memory, with signed deletion certificates.
+theme:
+  name: material
+  features: [navigation.sections, navigation.top, content.code.copy]
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            show_source: false
+            show_root_heading: true
+            docstring_style: google
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+nav:
+  - Home: index.md
+  - Quickstart: quickstart.md
+  - Concepts: concepts.md
+  - Scopes: scopes.md
+  - Stores: stores.md
+  - Integrations:
+      - Overview: integrations/index.md
+      - Mem0: integrations/mem0.md
+      - Letta: integrations/letta.md
+      - LangGraph: integrations/langgraph.md
+  - Certificates: certificate.md
+  - Threat model: threat-model.md
+  - Benchmark: benchmarks.md
+  - Limitations: limitations.md
+  - FAQ: faq.md
+  - API reference: api.md
