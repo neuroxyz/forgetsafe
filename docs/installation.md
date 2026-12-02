@@ -59,6 +59,21 @@ python examples/quickstart_demo.py
 
 The compose file ships a demo API key (`demo:demo-key`) and offline fake models. **Change the key before exposing the port.**
 
+### The published image
+
+A prebuilt image of the REST API is on GitHub's container registry. It needs no clone and no login:
+
+```bash
+docker run -d -p 8080:8080 \
+  -e FORGETSAFE_API_KEYS="acme:change-me" \
+  -v forgetsafe-data:/data \
+  ghcr.io/neuroxyz/forgetsafe:0.2.1
+curl localhost:8080/healthz
+```
+
+Tags are the release numbers and `latest`. Data lives in the `/data` volume, and the process runs as a non-root user. The image uses the offline test models until you set
+`FORGETSAFE_LLM_BASE_URL` and `FORGETSAFE_LLM_MODEL`, and it does not include the MCP server (use the PyPI package for that). Change the API key before exposing the port.
+
 ## Configuration
 
 The library needs none. The service and CLI read `FORGETSAFE_*` variables.

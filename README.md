@@ -153,6 +153,8 @@ python examples/standalone_demo.py     # offline, no model or key needed
 docker compose up --build -d           # or run the API with PostgreSQL and Qdrant
 ```
 
+Or run the prebuilt API image without cloning: `docker run -p 8080:8080 -e FORGETSAFE_API_KEYS=acme:change-me ghcr.io/neuroxyz/forgetsafe:0.2.1`.
+
 Extras, Docker, configuration variables and the secrets to set for production are in [docs/installation.md](docs/installation.md).
 
 ## Limitations
