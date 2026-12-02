@@ -9,6 +9,4 @@ build/
 .ruff_cache/
 .coverage
 htmlcov/
-CLAUDE.md
-.claude/
 site/
