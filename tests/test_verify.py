@@ -498,3 +498,18 @@ def test_a_model_failure_while_probing_never_blocks_the_deletion() -> None:
     assert mg.graph.is_tombstoned(ids["t_secret"]) and mg.read_text(ids["f_secret"]) is None
     assert cert.status is S.INCOMPLETE
     assert "model tagging failed" in cert.content.reason
+
+
+def test_embedding_hit_on_a_live_item_needs_matching_wording_or_a_near_copy() -> None:
+    from forgetsafe.verify.content import _corroborated
+    from forgetsafe.verify.probes import Span
+
+    mg, ids = planted()
+    live = next(iter(mg.graph.find_items(mg.tenant_id, U, kinds=[ItemKind.FACT])))
+    text = mg.read_text(live) or ""
+    assert not _corroborated(
+        mg, live.id, 0.95, [Span("x", "phrase", "completely unrelated words here")]
+    )
+    assert _corroborated(mg, live.id, 0.95, [Span("x", "phrase", " ".join(text.split()[:4]))])
+    assert _corroborated(mg, live.id, 0.98, [])
+    assert _corroborated(mg, "no-such-vector", 0.95, [])

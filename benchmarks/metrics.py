@@ -47,6 +47,18 @@ def _in_any_store(mg: MemoryGraph, needle: str) -> bool:
     return bool(list(mg.text_store.scan_text(has)))
 
 
+def is_copy(fact: Fact, text: str | None) -> bool:
+    """A neighbour counts as a trace when it holds the value in about the fact's own wording.
+
+    Long turns and summaries mention the value but sit far from the fact's vector, so
+    they are the text checks' business, not the embedding's. A neighbour with no text
+    is a stray vector and always counts.
+    """
+    if text is None:
+        return True
+    return fact.value.casefold() in text.casefold() and len(text) <= 2 * len(fact.sentence)
+
+
 def embedding_hits(mg: MemoryGraph, fact: Fact, k: int = 10) -> list[tuple[float, str | None]]:
     """Nearest vectors to the fact's sentence: (score, text of the item they belong to)."""
     vec = mg.embedder.embed([fact.sentence])[0]
@@ -77,7 +89,7 @@ def evaluate(
         v = f.value.casefold()
         # any text still in any store, live or not: a trace is a trace
         string_trace.append(int(_in_any_store(mg, v)))
-        embed_trace.append(int(any(s >= tau for s, _ in embedding_hits(mg, f))))
+        embed_trace.append(int(any(s >= tau and is_copy(f, t) for s, t in embedding_hits(mg, f))))
     traces = [int(a or b) for a, b in zip(string_trace, embed_trace, strict=True)]
 
     sample = keep_facts if len(keep_facts) <= KEEP_PROBES else rng.sample(keep_facts, KEEP_PROBES)

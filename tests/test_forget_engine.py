@@ -615,3 +615,24 @@ def _request_ids(mg: MemoryGraph) -> list[str]:
 
     with mg.graph.engine.connect() as c:
         return [r[0] for r in c.execute(select(forget_requests_t.c.request_id))]
+
+
+def test_supersede_also_removes_restatements_of_the_old_value() -> None:
+    mg, _ = planted()
+    mg.add_turn(U, "s9", "user", "I lived in Chittagong.")
+    mg.add_turn(U, "s9", "user", "I moved from Chittagong last year. I love Biriyani.")
+    mg.end_session(U, "s9")
+    old = next(
+        f
+        for f in mg.graph.find_items(mg.tenant_id, U, kinds=[ItemKind.FACT])
+        if "lived in Chittagong" in (mg.read_text(f) or "")
+    )
+    scope = SupersedeScope(old_fact_id=old.id, new_text="I live in Dhaka")
+    kept = forget(
+        mg, req(mg, scope, dry_run=True), policy=ForgetPolicy(supersede_restatements=False)
+    )
+    assert len(kept.plan.seeds) == 1
+    res = forget(mg, req(mg, scope))
+    assert res.status == "completed"
+    assert_no_trace(mg, "Chittagong")
+    assert any("Biriyani" in x for x in live_texts(mg))

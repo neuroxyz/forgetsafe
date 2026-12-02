@@ -17,6 +17,8 @@ FUZZY_RATIO = 90.0
 # shorter spans collide with near-identical unrelated sentences at ratio 90+
 FUZZY_MIN_LEN = 24
 _FUZZY_TYPES = {"phrase", "entity", "address"}
+# a vector this close to forgotten text is a copy even without matching wording
+NEAR_DUPLICATE = 0.97
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,30 @@ def _match_types(text: str, spans: list[Span]) -> list[str]:
         if hit and sp.type not in found:
             found.append(sp.type)
     return found
+
+
+def _hit_text(mg: MemoryGraph, item_id: str) -> str | None:
+    item = mg.graph.get_item(item_id)
+    if item is None:
+        return None
+    text = mg.read_text(item)
+    if text is not None:
+        return text
+    d = mg.graph.derivation_for_output(item_id)
+    parts = [mg.read_text(i) for i in (d.input_item_ids if d else [])]
+    return " ".join(p for p in parts if p) or None
+
+
+def _corroborated(mg: MemoryGraph, owner: str | None, score: float, spans: list[Span]) -> bool:
+    """Whether an embedding hit on a live, known item is backed by wording or is a copy.
+
+    Unknown vectors and vectors of tombstoned items are always suspect; a live item
+    only counts when its text shares a span with the forgotten material.
+    """
+    if owner is None or mg.graph.is_tombstoned(owner) or score >= NEAR_DUPLICATE:
+        return True
+    text = _hit_text(mg, owner)
+    return text is None or bool(_match_types(text, spans))
 
 
 def _scan_store(
@@ -146,9 +172,9 @@ def check_content(
                         and hit.key not in probes.whitelist
                         and hit.key not in (exempt_vector_keys or set())
                     ):
-                        traces.append(
-                            Trace(mg.graph.item_for_key(name, hit.key), name, hit.key, "embedding")
-                        )
+                        owner = mg.graph.item_for_key(name, hit.key)
+                        if _corroborated(mg, owner or hit.key, hit.score, probes.spans):
+                            traces.append(Trace(owner, name, hit.key, "embedding"))
     seen: set[tuple[str | None, str, str, str]] = set()
     for t in traces:
         k = (t.item_id, t.store, t.store_key, t.span_type)

@@ -62,6 +62,7 @@ class ForgetPolicy(BaseModel):
     nl_min_confidence: float = 0.3
     nl_min_similarity: float = 0.35
     nl_search_k: int = 20
+    supersede_restatements: bool = True
     avg_tokens_per_item: int = 120
 
     def action_for(self, kind: ItemKind) -> Action:

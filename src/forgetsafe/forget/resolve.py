@@ -223,12 +223,12 @@ def resolve(mg: MemoryGraph, request: ForgetRequest, policy: ForgetPolicy) -> Re
     if isinstance(scope, UserScope):
         return Resolution(seeds=[i.id for i in g.find_items(t, u)])
     if isinstance(scope, SupersedeScope):
-        return _resolve_supersede(mg, request, scope)
+        return _resolve_supersede(mg, request, scope, policy)
     return _resolve_natural_language(mg, request, scope, policy)
 
 
 def _resolve_supersede(
-    mg: MemoryGraph, request: ForgetRequest, scope: SupersedeScope
+    mg: MemoryGraph, request: ForgetRequest, scope: SupersedeScope, policy: ForgetPolicy
 ) -> Resolution:
     fact = mg.graph.get_item(scope.old_fact_id)
     if (
@@ -239,8 +239,37 @@ def _resolve_supersede(
     ):
         return Resolution(unmatched=1, new_text=scope.new_text)
     res = Resolution(seeds=[fact.id], new_text=scope.new_text)
+    stale = [fact]
+    if policy.supersede_restatements:
+        stale += _restatements(mg, request, fact)
+    for old in stale:
+        _cut_claim(mg, res, old)
+    res.seeds = list(dict.fromkeys(res.seeds))
+    return res
+
+
+def _restatements(mg: MemoryGraph, request: ForgetRequest, fact: MemoryItem) -> list[MemoryItem]:
+    """Other live facts that share a named entity with the superseded one."""
+    g = mg.graph
+    found: dict[str, MemoryItem] = {}
+    for tag in fact.subjects:
+        if tag.type not in (SubjectType.PERSON, SubjectType.ENTITY):
+            continue
+        for kind in (SubjectType.ENTITY, SubjectType.PERSON):
+            for item_id in g.find_by_subject(
+                request.tenant_id, request.user_id, kind, tag.value_hash
+            ):
+                other = g.get_item(item_id)
+                if other is not None and other.kind is ItemKind.FACT and other.id != fact.id:
+                    found[other.id] = other
+    return list(found.values())
+
+
+def _cut_claim(mg: MemoryGraph, res: Resolution, fact: MemoryItem) -> None:
     fact_text = mg.read_text(fact)
     d = mg.graph.derivation_for_output(fact.id)
+    if fact.id not in res.seeds:
+        res.seeds.append(fact.id)
     for source_id in d.input_item_ids if d else []:
         source_text = mg.read_text(source_id)
         if (
@@ -248,12 +277,9 @@ def _resolve_supersede(
             and source_text is not None
             and contains_fact(source_text, fact_text)
         ):
-            # The source also says other things; cut out only the stale sentence.
             res.redactions.append(Redaction(source_id, fact.id))
         else:
-            # Cannot isolate the claim, so the source has to go (reported in the plan).
             res.seeds.append(source_id)
-    return res
 
 
 class _Decision(BaseModel):

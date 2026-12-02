@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 
 from benchmarks.gen import Persona, generate_persona
-from benchmarks.metrics import bootstrap_ci, embedding_hits, evaluate
+from benchmarks.metrics import bootstrap_ci, embedding_hits, evaluate, is_copy
 from benchmarks.systems import (
     SYSTEMS,
     CountingLLM,
@@ -181,9 +181,7 @@ def calibrate(personas: list[Persona]) -> dict[str, Any]:
                 for fid in req.forget_facts:
                     f = facts[fid]
                     for score, text in embedding_hits(mg, f):
-                        pairs.append(
-                            (score, int(text is not None and f.value.casefold() in text.casefold()))
-                        )
+                        pairs.append((score, int(is_copy(f, text))))
                     answer = mg.answer("u", f.question, record=False).text
                     judge_cases.append(
                         (
