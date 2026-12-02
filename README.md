@@ -118,6 +118,18 @@ These are measurement and diagnosis papers; the descriptions above come from the
 
 **Tier 2 (planned, not implemented):** consolidating memory into sharded LoRA adapters with exact deletion by retraining only the affected shards.
 
+## Installation
+
+Python 3.10 or newer. Not on PyPI yet; install from the repository:
+
+```bash
+pip install "forgetsafe[server] @ git+https://github.com/neuroxyz/forgetsafe"
+python examples/standalone_demo.py     # offline, no model or key needed
+docker compose up --build -d           # or run the API with PostgreSQL and Qdrant
+```
+
+Extras, Docker, configuration variables and the secrets to set for production are in [docs/installation.md](docs/installation.md).
+
 ## Limitations
 
 ForgetSafe cannot reach backups or provider-side logs of hosted model APIs, and integrations without context lineage fall back to input-only lineage. The benchmark's own failures are recorded in [KNOWN_LIMITATIONS.md](benchmarks/KNOWN_LIMITATIONS.md); the [threat model](docs/threat-model.md) lists what is out of scope.

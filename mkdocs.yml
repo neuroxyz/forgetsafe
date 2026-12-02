@@ -28,6 +28,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Introduction: introduction.md
+  - Installation: installation.md
   - Quickstart: quickstart.md
   - Architecture: architecture.md
   - Concepts: concepts.md
