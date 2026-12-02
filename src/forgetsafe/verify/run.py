@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import insert, select, update
 
+from forgetsafe.backups import Backup, list_backups
 from forgetsafe.forget.execute import (
+    ForgetReport,
     ForgetResult,
     _row,
     build_report,
@@ -18,7 +20,7 @@ from forgetsafe.forget.plan import ForgetPolicy
 from forgetsafe.forget.resolve import ForgetRequest, ItemScope, Resolution
 from forgetsafe.lineage.capture import record_item
 from forgetsafe.lineage.graph import certificates_t, forget_requests_t
-from forgetsafe.lineage.model import utcnow
+from forgetsafe.lineage.model import new_ulid, utcnow
 from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.verify.behavioural import DEFAULT_JUDGE, BehaviouralResult, check_behavioural
 from forgetsafe.verify.certificate import (
@@ -50,7 +52,7 @@ def _store_note(
     pending: int,
     backups: bool,
     risk: str,
-    expiry: dict[str, str],
+    lines: list[str],
 ) -> StoreNote:
     store = mg.store_for(name)
     if name == "ephemeral":
@@ -64,9 +66,7 @@ def _store_note(
     else:
         text = "removed after compaction"
     if backups:
-        text += (
-            f"; backups: expire on {expiry[name]}" if name in expiry else "; backups not touched"
-        )
+        text += "; backups: " + "; ".join(lines)
     return StoreNote(
         store=name,
         deleted=deleted,
@@ -76,6 +76,49 @@ def _store_note(
         summary=text,
         residual_risk=risk,
     )
+
+
+def _backup_lines(
+    mg: MemoryGraph, tenant_id: str, store: str, expiry: dict[str, str], since: datetime
+) -> list[str]:
+    registered = list_backups(mg.graph, tenant_id, store)
+    if not registered:
+        return [f"expire on {expiry[store]}" if store in expiry else "not touched"]
+    now = utcnow()
+    return [_describe(b, since, now) for b in registered]
+
+
+def _describe(b: Backup, since: datetime, now: datetime) -> str:
+    if b.retired_at is not None:
+        return f"'{b.label}' retired"
+    if b.taken_at >= since:
+        return f"'{b.label}' taken after the deletion"
+    if b.expires_at is None:
+        return f"'{b.label}' never expires"
+    when = b.expires_at.date().isoformat()
+    return f"'{b.label}' " + (f"expired {when}" if b.expires_at <= now else f"expires {when}")
+
+
+def _stores_view(
+    mg: MemoryGraph,
+    tenant_id: str,
+    report: ForgetReport,
+    expiry: dict[str, str],
+    row: dict[str, Any],
+) -> tuple[list[StoreNote], dict[str, list[str]]]:
+    since = row["updated_at"] if row["status"].startswith("completed") else utcnow()
+    lines = {
+        n: _backup_lines(mg, tenant_id, n, expiry, since)
+        for n, s in report.stores.items()
+        if s.has_backups or list_backups(mg.graph, tenant_id, n)
+    }
+    notes = [
+        _store_note(
+            mg, n, s.deleted, s.removed, s.pending, n in lines, s.residual_risk, lines.get(n, [])
+        )
+        for n, s in sorted(report.stores.items())
+    ]
+    return notes, lines
 
 
 def verify_request(
@@ -126,12 +169,7 @@ def verify_request(
             )
         except PipelineError:
             beh = BehaviouralResult(False, "model replies could not be parsed")
-        notes = [
-            _store_note(
-                mg, n, s.deleted, s.removed, s.pending, s.has_backups, s.residual_risk, expiry
-            )
-            for n, s in sorted(report.stores.items())
-        ]
+        notes, lines = _stores_view(mg, plan.tenant_id, report, expiry, row)
         unproven = list(structural.unproven)
         if not plan.seeds:
             # every check passes trivially on an empty forget set
@@ -183,12 +221,7 @@ def verify_request(
             removed_hashes=sorted(report.removed_hashes),
             rederived_item_ids=sorted(report.rederived.values()),
             store_notes=notes,
-            backups=[
-                f"{n.store}: "
-                + (f"expire on {expiry[n.store]}" if n.store in expiry else "not touched")
-                for n in notes
-                if n.has_backups
-            ],
+            backups=[f"{n}: {line}" for n, ls in sorted(lines.items()) for line in ls],
             structural=StructuralCheck(
                 passed=structural.passed, checked=structural.checked, failures=structural.failures
             ),
@@ -236,6 +269,81 @@ def verify_request(
     finally:
         if probes is not None:
             probes.discard()
+
+
+def recheck(
+    mg: MemoryGraph,
+    request_id: str,
+    *,
+    signer: CertificateSigner | None = None,
+    backup_expiry: dict[str, str] | None = None,
+) -> DeletionCertificate:
+    """Re-evaluate what was pending on a finished request and issue a new certificate if it changed.
+
+    Only a ``VERIFIED_WITH_PENDING`` certificate can move, and only when the structural
+    checks still pass: the content and behavioural results are carried over, because they
+    cannot be repeated without the probes. Anything else returns the latest certificate.
+    """
+    latest = latest_certificate(mg, request_id)
+    if latest is None:
+        raise PipelineError(f"request {request_id} has no certificate to recheck")
+    if latest.status is not CertificateStatus.VERIFIED_WITH_PENDING:
+        return latest
+    row = _row(mg, request_id)
+    plan = load_plan(mg, request_id)
+    report = build_report(mg, request_id)
+    structural = check_structural(mg, plan, report)
+    notes, lines = _stores_view(mg, plan.tenant_id, report, backup_expiry or {}, row)
+    status, reasons = decide_status(
+        structural_failures=not structural.passed,
+        traces=False,
+        leak_rate=None,
+        unproven=list(structural.unproven),
+        pending=report.pending_reasons,
+    )
+    if status is latest.status and reasons == latest.status_reasons:
+        return latest
+    cert = latest.model_copy(
+        update={
+            "certificate_id": new_ulid(),
+            "previous_certificate_id": latest.certificate_id,
+            "verified_at": utcnow(),
+            "store_notes": notes,
+            "backups": [f"{n}: {line}" for n, ls in sorted(lines.items()) for line in ls],
+            "structural": StructuralCheck(
+                passed=structural.passed, checked=structural.checked, failures=structural.failures
+            ),
+            "status": status,
+            "status_reasons": reasons,
+            "signature": None,
+        }
+    )
+    cert = sign_certificate(cert, signer or load_signer(mg.graph))
+    _store(mg, cert)
+    return cert
+
+
+def recheck_pending(
+    mg: MemoryGraph, *, signer: CertificateSigner | None = None
+) -> list[DeletionCertificate]:
+    """Recheck every request whose latest certificate is pending; return the new certificates."""
+    with mg.graph.engine.connect() as conn:
+        ids = [
+            r[0]
+            for r in conn.execute(
+                select(forget_requests_t.c.request_id).where(
+                    forget_requests_t.c.tenant_id == mg.tenant_id,
+                    forget_requests_t.c.status == "completed_pending",
+                )
+            )
+        ]
+    out = []
+    for rid in ids:
+        before = latest_certificate(mg, rid)
+        after = recheck(mg, rid, signer=signer)
+        if before is not None and after.certificate_id != before.certificate_id:
+            out.append(after)
+    return out
 
 
 def _skipped_behavioural() -> BehaviouralCheck:

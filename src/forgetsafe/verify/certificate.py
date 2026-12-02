@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer
 
 from forgetsafe._version import __version__
 from forgetsafe.lineage.model import new_ulid
@@ -105,6 +105,7 @@ class DeletionCertificate(_M):
 
     schema_version: str = "1"
     certificate_id: str = Field(default_factory=new_ulid)
+    previous_certificate_id: str | None = None
     request_id: str
     tenant_id: str
     user_hash: str
@@ -128,6 +129,13 @@ class DeletionCertificate(_M):
     forgetsafe_version: str = __version__
     key_id: str = ""
     signature: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_link(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        out: dict[str, Any] = handler(self)
+        if out.get("previous_certificate_id") is None:
+            out.pop("previous_certificate_id", None)
+        return out
 
 
 # ----- signing ------------------------------------------------------------------------

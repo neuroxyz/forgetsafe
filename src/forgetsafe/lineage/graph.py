@@ -188,6 +188,19 @@ secrets_t = Table(
 )
 
 
+backups_t = Table(
+    "backups",
+    metadata,
+    Column("backup_id", String(26), primary_key=True),
+    Column("tenant_id", String(128), nullable=False),
+    Column("store", String(128), nullable=False),
+    Column("label", String(256), nullable=False),
+    Column("taken_at", _UTCDateTime, nullable=False),
+    Column("expires_at", _UTCDateTime, nullable=True),
+    Column("retired_at", _UTCDateTime, nullable=True),
+    Index("ix_backups_tenant_store", "tenant_id", "store"),
+)
+
 forget_requests_t = Table(
     "forget_requests",
     metadata,

@@ -12,6 +12,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Mapping
+from datetime import datetime
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
@@ -19,6 +20,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from forgetsafe._version import __version__
+from forgetsafe.backups import list_backups, register_backup, retire_backup
 from forgetsafe.forget.execute import (
     ForgetResult,
     _row,
@@ -40,7 +42,13 @@ from forgetsafe.pipeline.memory import MemoryGraph
 from forgetsafe.server.config import Settings, build_memory_graph, validate_tenant
 from forgetsafe.server.logs import log_event
 from forgetsafe.verify.certificate import DeletionCertificate, render_html
-from forgetsafe.verify.run import get_certificate, latest_certificate, verify_request
+from forgetsafe.verify.run import (
+    get_certificate,
+    latest_certificate,
+    recheck,
+    recheck_pending,
+    verify_request,
+)
 
 log = logging.getLogger("forgetsafe.server")
 MemoryProvider = Callable[[str], MemoryGraph]
@@ -82,6 +90,16 @@ class ConfirmBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     confirmed_item_ids: list[str] | None = None
+
+
+class BackupBody(BaseModel):
+    """A backup that may hold forgotten data until it expires or is destroyed."""
+
+    model_config = ConfigDict(extra="forbid")
+    store: str
+    label: str = Field(max_length=256)
+    taken_at: datetime | None = None
+    expires_at: datetime | None = None
 
 
 class ForgetView(BaseModel):
@@ -360,6 +378,68 @@ def create_app(
         tenant, mg = who
         owned(mg, tenant, request_id)
         return cert_response(verify_request(mg, request_id), request, None)
+
+    @app.post("/v1/forget/{request_id}/recheck", tags=["certificates"])
+    def post_recheck(
+        request_id: str, request: Request, who: tuple[str, MemoryGraph] = Auth
+    ) -> Response:
+        """Re-evaluate pending backups and issue a new certificate if the status changed."""
+        tenant, mg = who
+        owned(mg, tenant, request_id)
+        return cert_response(recheck(mg, request_id), request, None)
+
+    @app.post("/v1/recheck", tags=["certificates"])
+    def post_recheck_all(who: tuple[str, MemoryGraph] = Auth) -> dict[str, Any]:
+        """Recheck every pending request of the tenant."""
+        _, mg = who
+        changed = recheck_pending(mg)
+        return {
+            "changed": [
+                {"request_id": c.request_id, "certificate_id": c.certificate_id, "status": c.status}
+                for c in changed
+            ]
+        }
+
+    @app.post("/v1/backups", tags=["backups"])
+    def post_backup(body: BackupBody, who: tuple[str, MemoryGraph] = Auth) -> dict[str, Any]:
+        """Register a backup of a store."""
+        tenant, mg = who
+        try:
+            b = register_backup(
+                mg.graph,
+                tenant,
+                body.store,
+                body.label,
+                taken_at=body.taken_at,
+                expires_at=body.expires_at,
+            )
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {"backup_id": b.backup_id}
+
+    @app.get("/v1/backups", tags=["backups"])
+    def get_backups(who: tuple[str, MemoryGraph] = Auth) -> list[dict[str, Any]]:
+        """List the tenant's backups."""
+        tenant, mg = who
+        return [
+            {
+                "backup_id": b.backup_id,
+                "store": b.store,
+                "label": b.label,
+                "taken_at": b.taken_at,
+                "expires_at": b.expires_at,
+                "retired_at": b.retired_at,
+            }
+            for b in list_backups(mg.graph, tenant)
+        ]
+
+    @app.delete("/v1/backups/{backup_id}", tags=["backups"])
+    def delete_backup(backup_id: str, who: tuple[str, MemoryGraph] = Auth) -> dict[str, bool]:
+        """Mark a backup as destroyed."""
+        tenant, mg = who
+        if not retire_backup(mg.graph, tenant, backup_id):
+            raise HTTPException(404, "unknown or already retired backup")
+        return {"retired": True}
 
     @app.get("/v1/lineage/{item_id}", tags=["lineage"])
     def lineage(item_id: str, who: tuple[str, MemoryGraph] = Auth) -> dict[str, Any]:

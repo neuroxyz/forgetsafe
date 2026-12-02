@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from forgetsafe.backups import list_backups, register_backup, retire_backup
 from forgetsafe.forget.execute import ForgetResult, confirm, forget
 from forgetsafe.forget.resolve import (
     ForgetReason,
@@ -26,7 +28,13 @@ from forgetsafe.lineage.model import Origin, SubjectType
 from forgetsafe.pipeline.memory import MemoryGraph
 from forgetsafe.server.config import Settings, build_memory_graph
 from forgetsafe.verify.certificate import DeletionCertificate, render_html
-from forgetsafe.verify.run import get_certificate, latest_certificate, verify_request
+from forgetsafe.verify.run import (
+    get_certificate,
+    latest_certificate,
+    recheck,
+    recheck_pending,
+    verify_request,
+)
 
 app = typer.Typer(help="Lineage-complete deletion for AI agent memory.", no_args_is_help=True)
 Tenant = Annotated[str, typer.Option("--tenant", envvar="FORGETSAFE_TENANT", help="Tenant id.")]
@@ -187,6 +195,68 @@ def verify_cmd(request_id: str, tenant: Tenant = "default", as_json: AsJson = Fa
         for reason in cert.status_reasons:
             typer.echo(f"  - {reason}")
     raise typer.Exit(1 if cert.status.value == "FAILED" else 0)
+
+
+@app.command("recheck")
+def recheck_cmd(
+    request_id: Annotated[
+        str | None, typer.Argument(help="Omit to recheck every pending request.")
+    ] = None,
+    tenant: Tenant = "default",
+) -> None:
+    """Re-evaluate pending backups and issue new certificates where the status changed."""
+    mg = _open(tenant)
+    certs = [recheck(mg, request_id)] if request_id else recheck_pending(mg)
+    for cert in certs:
+        typer.echo(f"{cert.request_id}: {cert.status.value} ({cert.certificate_id})")
+    if not certs:
+        typer.echo("nothing changed")
+
+
+backups_app = typer.Typer(
+    help="Track backups that may still hold forgotten data.", no_args_is_help=True
+)
+app.add_typer(backups_app, name="backups")
+
+
+@backups_app.command("add")
+def backups_add(
+    store: str,
+    label: str,
+    expires: Annotated[datetime | None, typer.Option(help="When retention destroys it.")] = None,
+    taken: Annotated[datetime | None, typer.Option(help="Defaults to now.")] = None,
+    tenant: Tenant = "default",
+) -> None:
+    """Register a backup of a store."""
+    mg = _open(tenant)
+    b = register_backup(
+        mg.graph, tenant, store, label, taken_at=_utc(taken), expires_at=_utc(expires)
+    )
+    typer.echo(b.backup_id)
+
+
+@backups_app.command("list")
+def backups_list(tenant: Tenant = "default") -> None:
+    """List registered backups."""
+    for b in list_backups(_open(tenant).graph, tenant):
+        end = (
+            "retired"
+            if b.retired_at
+            else (b.expires_at.date().isoformat() if b.expires_at else "no expiry")
+        )
+        typer.echo(f"{b.backup_id}  {b.store:12} {b.label}  [{end}]")
+
+
+@backups_app.command("retire")
+def backups_retire(backup_id: str, tenant: Tenant = "default") -> None:
+    """Mark a backup as destroyed."""
+    if not retire_backup(_open(tenant).graph, tenant, backup_id):
+        typer.echo("unknown or already retired backup", err=True)
+        raise typer.Exit(2)
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    return value if value is None or value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 @app.command("cert")

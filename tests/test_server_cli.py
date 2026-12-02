@@ -94,3 +94,18 @@ def test_scope_option_validation_and_other_scopes(home: Path) -> None:
     res = run("forget", "--user", "u1", "--tenant", "other", "--all")
     assert "seeds: 0" in res.output  # tenants are separate
     run("confirm", "nope", ok=(1,))
+
+
+def test_backups_commands_and_recheck(home: Path) -> None:
+    bid = run(
+        "backups", "add", "sqlite", "nightly", "--taken", "2020-01-01", "--expires", "2999-01-01"
+    ).output.strip()
+    assert "nightly" in run("backups", "list").output
+    out = run("forget", "--user", "u1", "--subject", f"entity:{SECRET}", "--no-dry-run", "--json")
+    data = json.loads(out.output)
+    assert data["certificate_status"] == "VERIFIED_WITH_PENDING"
+    run("backups", "retire", bid)
+    run("backups", "retire", bid, ok=(2,))
+    done = run("recheck", data["request_id"]).output
+    assert "VERIFIED" in done and "PENDING" not in done
+    assert "nothing changed" in run("recheck").output

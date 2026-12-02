@@ -33,7 +33,8 @@ this reason: "unproven" fits neither "verified with pending" nor "failed".)
 | `removed_hashes` | salted content hashes of every removed item |
 | `rederived_item_ids` | ids of the items that replaced mixed items |
 | `store_notes` | one plain sentence per store, e.g. `hard deleted`, `removed after compaction`, `2 of 5 item(s) not yet physically removed; backups: expire on 2027-01-15` |
-| `backups` | store backups that were not touched, with an expiry date if one was supplied |
+| `backups` | each backup of a store with its expiry and whether it still holds the data (see [Backups](backups.md)) |
+| `previous_certificate_id` | present only on a certificate issued by `recheck`: the one it replaces |
 | `structural` | `passed`, number of items checked, `failures` (id and reason) |
 | `content` | `performed`, probe counts, stores scanned, and `traces` (item id, store, key, span type) |
 | `behavioural` | `performed`, probe count, `leak_rate`, `retention_rate` |

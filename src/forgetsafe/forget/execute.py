@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, insert, select, update
 
+from forgetsafe.backups import backup_reasons
 from forgetsafe.forget.plan import (
     EPHEMERAL_STORE,
     Action,
@@ -478,11 +479,11 @@ def build_report(mg: MemoryGraph, request_id: str, *, finalizing: bool = False) 
         else:
             sr.pending += 1
             sr.notes.append(str(s.result.get("note", "")))
+    since = row["updated_at"] if status.startswith("completed") else utcnow()
     for name, sr in report.stores.items():
         if sr.pending:
             reasons.add(f"{name}: {sr.pending} item(s) not yet physically removed")
-        if sr.has_backups:
-            reasons.add(f"{name}: backups are not touched")
+        reasons.update(backup_reasons(g, row["tenant_id"], name, since, sr.has_backups))
         if sr.residual_risk:
             reasons.add(f"{name}: {sr.residual_risk}")
         sr.notes = sorted(set(n for n in sr.notes if n))

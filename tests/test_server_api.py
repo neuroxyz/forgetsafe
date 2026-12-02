@@ -273,3 +273,36 @@ def test_settings_and_factory(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
         build_memory_graph(Settings(home=tmp_path, vector="nope"), "t")
     with pytest.raises(ValueError):
         build_memory_graph(Settings(home=tmp_path, vector="pgvector"), "t")
+
+
+def test_backups_block_then_clear_a_certificate(client: TestClient) -> None:
+    ids = seed(client)
+    r = client.post(
+        "/v1/backups",
+        headers=A,
+        json={"store": "sqlite", "label": "nightly", "taken_at": "2020-01-01T00:00:00Z"},
+    )
+    assert r.status_code == 200
+    backup_id = r.json()["backup_id"]
+    assert client.get("/v1/backups", headers=B).json() == []
+    assert [b["label"] for b in client.get("/v1/backups", headers=A).json()] == ["nightly"]
+    bad = client.post(
+        "/v1/backups",
+        headers=A,
+        json={
+            "store": "sqlite",
+            "label": "x",
+            "taken_at": "2021-01-01T00:00:00Z",
+            "expires_at": "2020-01-01T00:00:00Z",
+        },
+    )
+    assert bad.status_code == 422
+    body = {"user_id": "u1", "scope": {"kind": "item", "ids": [ids["secret"]]}, "dry_run": False}
+    done = client.post("/v1/forget", headers=A, json=body).json()
+    assert done["certificate_status"] == "VERIFIED_WITH_PENDING"
+    assert client.delete(f"/v1/backups/{backup_id}", headers=B).status_code == 404
+    assert client.delete(f"/v1/backups/{backup_id}", headers=A).json() == {"retired": True}
+    assert client.delete(f"/v1/backups/{backup_id}", headers=A).status_code == 404
+    cert = client.post(f"/v1/forget/{done['request_id']}/recheck", headers=A).json()
+    assert cert["status"] == "VERIFIED"
+    assert client.post("/v1/recheck", headers=A).json() == {"changed": []}

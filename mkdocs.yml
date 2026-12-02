@@ -27,10 +27,13 @@ markdown_extensions:
   - pymdownx.superfences
 nav:
   - Home: index.md
+  - Introduction: introduction.md
   - Quickstart: quickstart.md
+  - Architecture: architecture.md
   - Concepts: concepts.md
   - Scopes: scopes.md
   - Stores: stores.md
+  - Backups: backups.md
   - Integrations:
       - Overview: integrations/index.md
       - Mem0: integrations/mem0.md
