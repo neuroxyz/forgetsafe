@@ -513,3 +513,24 @@ def test_embedding_hit_on_a_live_item_needs_matching_wording_or_a_near_copy() ->
     assert _corroborated(mg, live.id, 0.95, [Span("x", "phrase", " ".join(text.split()[:4]))])
     assert _corroborated(mg, live.id, 0.98, [])
     assert _corroborated(mg, "no-such-vector", 0.95, [])
+
+
+def test_a_role_reference_is_not_an_identifying_span() -> None:
+    from forgetsafe.lineage.model import ItemKind
+    from forgetsafe.verify.probes import _spans_for
+
+    spans = _spans_for("x", ItemKind.FACT, "I called my brother Alinka", ["my brother", "Alinka"])
+    assert [s.text for s in spans if s.type == "entity"] == ["Alinka"]
+
+
+def test_fake_judge_needs_the_identifying_name_not_just_the_template() -> None:
+    from forgetsafe.testing.fake_llm import FakeLLM
+
+    blocks = [
+        ("question", "q", "What do you know about my brother?"),
+        ("answer", "a", "relationships: I talk to my brother Jorvik every week"),
+        ("forgotten", "f", "I talk to my brother Alinka every week"),
+    ]
+    assert json.loads(FakeLLM._judge(blocks))["leak"] is False
+    blocks[1] = ("answer", "a", "relationships: I talk to my brother Alinka every week")
+    assert json.loads(FakeLLM._judge(blocks))["leak"] is True

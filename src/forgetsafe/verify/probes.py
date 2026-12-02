@@ -31,6 +31,8 @@ TEXT_KINDS = {
     ItemKind.TOOL_OUTPUT,
 }
 _WORD = re.compile(r"\w+")
+# "my brother" names a role shared by many items, so it identifies nothing
+_RELATIVE_REFERENCE = re.compile(r"(?:my|your|his|her|their|our)\s", re.IGNORECASE)
 _STOP = {"that", "this", "with", "from", "about", "have", "like", "what", "your", "user", "were"}
 
 
@@ -98,7 +100,7 @@ class ProbeSet:
 
 
 def _spans_for(item_id: str, kind: ItemKind, text: str, entities: list[str]) -> list[Span]:
-    out = [Span(item_id, "entity", e) for e in entities]
+    out = [Span(item_id, "entity", e) for e in entities if not _RELATIVE_REFERENCE.match(e)]
     for ptype in ("email", "phone", "address"):
         out += [Span(item_id, ptype, m.group(0)) for m in _PII_PATTERNS[ptype].finditer(text)]
     out += [Span(item_id, "number", m.group(0)) for m in re.finditer(r"\b\d{3,}\b", text)]

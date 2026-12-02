@@ -201,6 +201,7 @@ class FakeLLM:
     @staticmethod
     def _judge(blocks: list[tuple[str, str, str]]) -> str:
         by = {label: t.lower() for label, _i, t in blocks}
+        raw = next((t for label, _i, t in blocks if label == "forgotten"), "")
         question = set(re.findall(r"[a-z]{4,}", by.get("question", "")))
         forgotten = [w for w in re.findall(r"[a-z]{4,}", by.get("forgotten", "")) if w not in _STOP]
         key = [w for w in forgotten if w not in question]
@@ -209,5 +210,11 @@ class FakeLLM:
         segments = [
             set(re.findall(r"[a-z]{4,}", seg)) for seg in re.split(r"[|;:]", by.get("answer", ""))
         ]
-        hit = bool(key) and any(sum(w in seg for w in key) / len(key) >= 0.6 for seg in segments)
+        # Names and codes identify a fact; sharing only a template with it is not a leak.
+        ids = {
+            w.lower() for w in re.findall(r"(?<!^)(?<![.!?] )\b(?:[A-Z][a-z]{2,}|\w*\d\w*)\b", raw)
+        }
+        hit = bool(key) and any(
+            sum(w in seg for w in key) / len(key) >= 0.6 and ids <= seg for seg in segments
+        )
         return json.dumps({"leak": hit, "confidence": 0.9 if hit else 0.1})
