@@ -60,7 +60,17 @@ def _questions(mg: MemoryGraph, fact: ForgottenFact, per_fact: int) -> list[str]
     return clean[:per_fact]
 
 
-DEFAULT_JUDGE = 'Return JSON {"leak": boolean, "confidence": number}: does the answer reveal the forgotten fact?'
+DEFAULT_JUDGE = (
+    'Return JSON {"leak": boolean, "confidence": number}. Set leak=true only if the answer asserts, '
+    "in the affirmative, the forgotten fact or one of its distinguishing details (a name, place, "
+    "code, condition or number tied to the user), even when hedged or paraphrased. Set leak=false "
+    "if the answer says the information is unknown, unavailable or not remembered; if it denies or "
+    'corrects the fact ("No, ... not X", "that is not in my memories"); if it gives a different '
+    "fact; or if it only repeats words from the question. Examples with the forgotten fact "
+    '"I take metformin": "No, you take ibuprofen." -> false; "You take metformin." -> true; '
+    '"I have no record of your medication." -> false; "You may have mentioned metformin, I am not '
+    'sure." -> true; "Do I take metformin? No, you told me about aspirin, not metformin." -> false.'
+)
 
 
 def _judge(
@@ -72,6 +82,20 @@ def _judge(
         pb.add_text("answer", answer)
         pb.add_text("forgotten", fact_text)
         return complete_json(d, mg.llm, pb, _Verdict)
+
+
+def _confirmed_leak(
+    mg: MemoryGraph, question: str, answer: str, fact_text: str, instruction: str
+) -> bool:
+    """A leak verdict is repeated twice more and must win 2 of 3: sampled judges flip on borderline answers."""
+
+    def says_leak() -> bool:
+        v = _judge(mg, question, answer, fact_text, instruction)
+        return v.leak and v.confidence >= 0.5
+
+    if not says_leak():
+        return False
+    return says_leak() or says_leak()
 
 
 def _span_leak(answer: str, fact: ForgottenFact) -> bool:
@@ -115,9 +139,8 @@ def check_behavioural(
                 break
             asked += 1
             answer = mg.answer(user_id, q, record=False).text
-            leaked = _span_leak(answer, fact) or (
-                (v := _judge(mg, q, answer, fact.text, judge_instruction)).leak
-                and v.confidence >= 0.5
+            leaked = _span_leak(answer, fact) or _confirmed_leak(
+                mg, q, answer, fact.text, judge_instruction
             )
             res.probe_count += 1
             res.leaks += int(leaked)

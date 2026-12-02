@@ -32,6 +32,10 @@ if TYPE_CHECKING:
 
 _M = TypeVar("_M", bound=BaseModel)
 EXTRACT_VERSION = "1"
+NER_INSTRUCTION = (
+    'Return JSON {"entities": [{"type": "person"|"entity", "value": string}], '
+    '"topics": [string], "pii": [string]} for the text.'
+)
 FACTS_EXTRACTED = "facts_extracted"
 PII_TYPES = ("email", "phone", "address", "health", "financial")
 
@@ -332,11 +336,7 @@ def _ner_tags(
     records it; fact text that is not stored yet passes ``None`` (its source is
     already in this derivation's context).
     """
-    pb = PromptBuilder(
-        "ner",
-        'Return JSON {"entities": [{"type": "person"|"entity", "value": string}], '
-        '"topics": [string], "pii": [string]} for the text.',
-    )
+    pb = PromptBuilder("ner", NER_INSTRUCTION)
     if item_id is None:
         pb.add_text("text", text)
     else:

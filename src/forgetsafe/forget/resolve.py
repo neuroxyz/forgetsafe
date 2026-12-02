@@ -298,7 +298,7 @@ def _resolve_natural_language(
     mg: MemoryGraph, request: ForgetRequest, scope: NaturalLanguageScope, policy: ForgetPolicy
 ) -> Resolution:
     from forgetsafe.lineage.capture import make_subject
-    from forgetsafe.pipeline.extractor import _NerOut, complete_json
+    from forgetsafe.pipeline.extractor import NER_INSTRUCTION, _NerOut, complete_json
     from forgetsafe.pipeline.retrieval import _search
 
     t, u, g = request.tenant_id, request.user_id, mg.graph
@@ -306,7 +306,7 @@ def _resolve_natural_language(
 
     # 1. subject tags: ask the model which people/entities/topics the request names
     with g.derive("custom", transient=True) as d:
-        pb = PromptBuilder("ner", "Return the entities, topics and PII types the text names.")
+        pb = PromptBuilder("ner", NER_INSTRUCTION)
         pb.add_text("text", scope.text)
         ner = complete_json(d, mg.llm, pb, _NerOut)
     wanted: list[tuple[SubjectType, str]] = [

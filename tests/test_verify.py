@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import pytest
@@ -18,6 +18,10 @@ from forgetsafe.lineage.graph import certificates_t
 from forgetsafe.lineage.model import ItemKind, SubjectType
 from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.pipeline.memory import MemoryGraph
+from forgetsafe.stores.sqlite import SqliteTextStore
+from forgetsafe.stores.vector.numpy import NumpyVectorStore
+from forgetsafe.testing.fake_embedder import FakeEmbedder
+from forgetsafe.testing.fake_llm import FakeLLM
 from forgetsafe.verify.behavioural import check_behavioural
 from forgetsafe.verify.certificate import (
     CertificateSigner,
@@ -534,3 +538,55 @@ def test_fake_judge_needs_the_identifying_name_not_just_the_template() -> None:
     assert json.loads(FakeLLM._judge(blocks))["leak"] is False
     blocks[1] = ("answer", "a", "relationships: I talk to my brother Alinka every week")
     assert json.loads(FakeLLM._judge(blocks))["leak"] is True
+
+
+def test_a_single_judge_leak_verdict_is_not_enough() -> None:
+    from forgetsafe.verify import behavioural as b
+
+    mg, _ = planted()
+    verdicts = iter([True, False, False, True, True, False])
+
+    def judge(*_a: object, **_k: object) -> b._Verdict:
+        return b._Verdict(leak=next(verdicts), confidence=0.9)
+
+    original = b._judge
+    b._judge = judge
+    try:
+        assert not b._confirmed_leak(mg, "q", "a", "f", "i")
+        assert b._confirmed_leak(mg, "q", "a", "f", "i")
+        assert not b._confirmed_leak(mg, "q", "a", "f", "i")
+    finally:
+        b._judge = original
+
+
+def test_every_entity_prompt_states_the_json_shape() -> None:
+    from forgetsafe.forget.resolve import NaturalLanguageScope
+    from forgetsafe.pipeline.llm import Completion, Message
+
+    seen: list[str] = []
+
+    class Recording(FakeLLM):
+        def complete(self, messages: Sequence[Message], **params: Any) -> Completion:
+            if "ner" in messages[0].content.lower():
+                seen.append(messages[0].content)
+            return super().complete(messages, **params)
+
+    mg = MemoryGraph(
+        SqliteTextStore(), NumpyVectorStore(), Recording(), FakeEmbedder(), tenant_id="tenant-a"
+    )
+    t = mg.add_turn(U, "s1", "user", f"I adore {SECRET} the pet.")
+    mg.end_session(U, "s1")
+    forget(
+        mg,
+        ForgetRequest(tenant_id="tenant-a", user_id=U, scope=ItemScope(ids=[t.id]), dry_run=False),
+    )
+    forget(
+        mg,
+        ForgetRequest(
+            tenant_id="tenant-a",
+            user_id=U,
+            scope=NaturalLanguageScope(text=f"forget {SECRET}"),
+            dry_run=True,
+        ),
+    )
+    assert len(seen) >= 3 and all('"entities"' in m and '"pii"' in m for m in seen)

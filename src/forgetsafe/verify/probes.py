@@ -16,7 +16,7 @@ from numpy.typing import NDArray
 from forgetsafe.forget.plan import EPHEMERAL_STORE, Action, ForgetPlan
 from forgetsafe.lineage.model import ItemKind
 from forgetsafe.pipeline.errors import PipelineError
-from forgetsafe.pipeline.extractor import _PII_PATTERNS, _NerOut, complete_json
+from forgetsafe.pipeline.extractor import _PII_PATTERNS, NER_INSTRUCTION, _NerOut, complete_json
 from forgetsafe.pipeline.llm import PromptBuilder
 
 if TYPE_CHECKING:
@@ -114,7 +114,7 @@ def _spans_for(item_id: str, kind: ItemKind, text: str, entities: list[str]) -> 
 
 def _entities(mg: MemoryGraph, text: str) -> list[str]:
     with mg.graph.derive("custom", transient=True) as d:
-        pb = PromptBuilder("ner", "Return the entities, topics and PII types the text names.")
+        pb = PromptBuilder("ner", NER_INSTRUCTION)
         pb.add_text("text", text)
         ner = complete_json(d, mg.llm, pb, _NerOut)
     return [e.value for e in ner.entities]
