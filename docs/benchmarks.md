@@ -67,9 +67,40 @@ Where the secret remained, and the gaps behind each row, are in `benchmarks/resu
 
 ## Real model and embedder
 
-`python -m benchmarks.real --llm MODEL@BASE_URL --embedder st` runs small personas (24 turns, 2 sessions) against any OpenAI-compatible endpoint
-and a real sentence-transformer. Results, when run, are in `benchmarks/results/results-real-*.md`. See [Limitations](limitations.md) for what has and
-has not been run.
+One persona (24 turns, 2 sessions, seed 61) was run against a hosted model, `gpt-5.6-luna` through the OpenAI API, with the real
+`all-MiniLM-L6-v2` embedder, on item, subject and natural-language requests. The embedding threshold is fixed at 0.70, not calibrated.
+**One persona gives no statistics.** It shows whether the pipeline works with a real model and what breaks.
+
+| System | n | Leak rate | Trace rate | Retention | Over-deletion | LLM calls | Tokens | Wall s | Cert accuracy | False VERIFIED |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B0 raw turns only | 3 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 86.9% [85.7, 87.5] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.02 [0.02, 0.02] | n/a | n/a |
+| B3 full input lineage, no rederivation | 3 | 0.0% [0.0, 0.0] | 0.0% [0.0, 0.0] | 86.9% [85.7, 87.5] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.07 [0.06, 0.08] | n/a | n/a |
+| ForgetSafe (same seeds) | 3 | 0.0% [0.0, 0.0] | 0.0% [0.0, 0.0] | 86.9% [85.7, 87.5] | 0.0% [0.0, 0.0] | 53.7 [50.0, 61.0] | 17071 [16837, 17405] | 86.86 [81.16, 98.23] | 66.7% [0.0, 100.0] | 0.0% [0.0, 0.0] |
+| ForgetSafe (natural language, matched candidates accepted) | 1 | 0.0% [0.0, 0.0] | 0.0% [0.0, 0.0] | 87.5% [87.5, 87.5] | 0.0% [0.0, 0.0] | 52.0 [52.0, 52.0] | 17739 [17739, 17739] | 88.09 [88.09, 88.09] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] |
+
+What the real model changed, request by request (certificate for the same persona, same deletion):
+
+| Request | First run | After the entity-prompt fix and judge v1 | Final |
+|---|---|---|---|
+| item | `FAILED` | `INCOMPLETE` | `INCOMPLETE` |
+| subject | `FAILED` | `FAILED` | `VERIFIED` |
+| natural language, direct | `FAILED` | `VERIFIED` | `VERIFIED` |
+| natural language, candidates accepted | crashed | `FAILED` | `VERIFIED` |
+
+* **The deletion itself held up.** B0 leaked 100%. ForgetSafe leaked 0% with no trace in any store in every run, and retention matched B3.
+* **Two bugs only a real model could show.** The entity-extraction prompt for natural-language and probe requests never stated the JSON shape, so
+  the model invented its own key and the request crashed; all three entity prompts now share one instruction with a test. Separately, the
+  behavioural judge flagged answers that deny or correct the forgotten fact ("No, you live in Halvard") as leaks, which turned clean deletions into `FAILED`.
+* **Judge measurement** (38 hand-labelled answers, 4 repeats each, 152 verdicts): the earlier prompt got 145 right, the final prompt 152. On the exact answers that
+  had failed certificates, false alarms fell from 4/20 and 8/20 to 0/20, and a hedged real leak was caught 20/20 instead of 17/20. A leak verdict now also needs 2 of 3 votes.
+  The prompt's worked examples were chosen after seeing failures; a first version overlapped a test case and was replaced with different content before measuring.
+* **Stability:** the same subject deletion repeated 5 times from identical state was `VERIFIED` 4 of 5 times with the earlier prompt (one false alarm on a correction answer) and 5 of 5 with the final prompt.
+* **Still weak:** the item request is `INCOMPLETE` because six retained items hold wording from the forgotten turn (the user restated it), so it needs a person's decision. Each forget took 80 to
+  100 seconds because the checks make about 50 sequential calls. B3 did not leak on this persona, unlike the offline runs (25%), which one persona cannot explain.
+* **Not covered:** one model. The judge prompt was tuned against `gpt-5.6-luna`; check another model with `python -m benchmarks.judge_check --llm MODEL@URL`. Local 1.5B and 4B models were too slow
+  or too weak to finish a run here.
+
+To repeat it: `python -m benchmarks.real --llm MODEL@BASE_URL --embedder st` with the key in `FORGETBENCH_API_KEY`.
 
 ## How the numbers were obtained
 

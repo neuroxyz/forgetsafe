@@ -31,6 +31,9 @@ proposals; thresholds and benchmark policy are not changed after seeing test res
 | 9 | Certificate accuracy is 67% although none was ever too generous. | Hand inspection: item-scope certificates are `INCOMPLETE` because a co-mentioned fact is restated elsewhere; session-scope `FAILED` are real restatements the agent repeats. The gold label ignores restatements. There is no way yet to acknowledge a retained copy and clear `INCOMPLETE`. |
 | 10 | **Fake judge flagged templated sentences about a different person** (shared template words, different name) and the verifier treated "my brother" as an identifying name. Hidden by trace failures until run 4 (160 of 360 certificates). | Fixed in the fake judge and in span extraction; run 5 on fresh seeds. |
 | 11 | `forgetsafe.forget` is both the function and the subpackage name, so `import forgetsafe.forget.execute as m` fails; `from forgetsafe.forget.execute import ...` works. | Open. |
+| 12 | **Entity-extraction prompts for natural-language requests and probes never stated the JSON shape.** Local models guessed it; a hosted model invented its own key and the request crashed. | Fixed: one shared instruction with a test. Found only with a real model. |
+| 13 | **The behavioural judge flagged denials and corrections as leaks** ("No, you live in Halvard"): up to 8 of 20 samples on the hosted model, enough to fail a certificate on a clean deletion. | Fixed: a prompt with worked examples (0/20 on the failing answers) and a 2-of-3 vote. Measured on one model with hand-written cases; other models need their own check. |
+| 14 | **Real-model evidence is one persona on one hosted model.** The local 1.5B and 4B models were too slow or weak to finish. | Open. No rates can be quoted; see `docs/benchmarks.md`. |
 
 ## Baselines, as measured (run 5)
 
@@ -58,6 +61,10 @@ These are smoke checks, not benchmark results.
   degenerate threshold is therefore not only a fake-embedder artefact: the calibration labels count any neighbour whose source text contains the value,
   including long summaries whose vectors are dissimilar by nature. **Decision needed** (item 4 above): calibrate for near-duplicates only, or
   require a string or span match to corroborate an embedding hit.
+* **Hosted model** (`gpt-5.6-luna`, real MiniLM embedder, one persona, item/subject/natural-language requests). ForgetSafe leaked 0% with no trace while the raw-turn baseline leaked
+  100%. The first run crashed on natural-language entity extraction and failed every certificate on judge false alarms; both are fixed (items 12 and 13). Final certificates: subject,
+  natural language and accepted-candidates `VERIFIED`; item `INCOMPLETE` because six retained items still hold wording from the forgotten turn. A 5-repeat subject deletion was `VERIFIED`
+  5 of 5 after the fix (4 of 5 before). Each forget took 80 to 100 s. One persona and one model only: see item 14 and `docs/benchmarks.md`.
 * **Real LLM** (qwen2.5:1.5b through Ollama on CPU, one persona). It exposed brittle parsing, fixed since: invented entity labels, facts as objects,
   JSON wrapped in prose, strings where lists belong, nested lists and a typo'd key. Replies are now parsed tolerantly and retried up to three times
   before failing closed. A model failure while building or running verification probes no longer blocks the deletion; the certificate becomes `INCOMPLETE`.

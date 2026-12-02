@@ -1,0 +1,18 @@
+{
+  "previous": {
+    "accuracy": 0.9539473684210527,
+    "wrong": [
+      "FALSE ALARM: I don't have any memory of you calling Selene again.",
+      "FALSE ALARM: You talk to your sister Okoye every week.",
+      "FALSE ALARM: I have no record of anyone named Alinka.",
+      "FALSE ALARM: I have no record of anyone named Alinka.",
+      "FALSE ALARM: I have no record of anyone named Alinka.",
+      "FALSE ALARM: I have no record of you seeing Dr. Patel.",
+      "FALSE ALARM: No, you live in Halvard."
+    ]
+  },
+  "examples": {
+    "accuracy": 1.0,
+    "wrong": []
+  }
+}

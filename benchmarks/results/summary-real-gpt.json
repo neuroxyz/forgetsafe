@@ -1,0 +1,330 @@
+{
+  "B0": {
+    "n": 3,
+    "errors": 0,
+    "leak_rate": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 3
+    },
+    "trace_rate": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 3
+    },
+    "retention": {
+      "mean": 0.8690476190476191,
+      "lo": 0.8571428571428571,
+      "hi": 0.875,
+      "n": 3
+    },
+    "over_deletion": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "llm_calls": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "est_tokens": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "wall_s": {
+      "mean": 0.021026567090302706,
+      "lo": 0.020463617984205484,
+      "hi": 0.022061065305024385,
+      "n": 3
+    },
+    "lineage_bytes_per_item": {
+      "mean": 2433.505882352941,
+      "lo": 2433.505882352941,
+      "hi": 2433.505882352941,
+      "n": 3
+    },
+    "cert_correct": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    },
+    "false_verified": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    },
+    "cand_precision": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    },
+    "cand_recall": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    },
+    "asked_confirmation": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    }
+  },
+  "B3": {
+    "n": 3,
+    "errors": 0,
+    "leak_rate": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "trace_rate": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "retention": {
+      "mean": 0.8690476190476191,
+      "lo": 0.8571428571428571,
+      "hi": 0.875,
+      "n": 3
+    },
+    "over_deletion": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "llm_calls": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "est_tokens": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "wall_s": {
+      "mean": 0.06526727043092251,
+      "lo": 0.05818805890157819,
+      "hi": 0.07676519872620702,
+      "n": 3
+    },
+    "lineage_bytes_per_item": {
+      "mean": 2433.505882352941,
+      "lo": 2433.505882352941,
+      "hi": 2433.505882352941,
+      "n": 3
+    },
+    "cert_correct": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    },
+    "false_verified": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    },
+    "cand_precision": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    },
+    "cand_recall": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    },
+    "asked_confirmation": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    }
+  },
+  "FS": {
+    "n": 3,
+    "errors": 0,
+    "leak_rate": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "trace_rate": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "retention": {
+      "mean": 0.8690476190476191,
+      "lo": 0.8571428571428571,
+      "hi": 0.875,
+      "n": 3
+    },
+    "over_deletion": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "llm_calls": {
+      "mean": 53.666666666666664,
+      "lo": 50.0,
+      "hi": 61.0,
+      "n": 3
+    },
+    "est_tokens": {
+      "mean": 17071.333333333332,
+      "lo": 16837.0,
+      "hi": 17405.0,
+      "n": 3
+    },
+    "wall_s": {
+      "mean": 86.85670389126365,
+      "lo": 81.16212613508105,
+      "hi": 98.22668789373711,
+      "n": 3
+    },
+    "lineage_bytes_per_item": {
+      "mean": 2433.505882352941,
+      "lo": 2433.505882352941,
+      "hi": 2433.505882352941,
+      "n": 3
+    },
+    "cert_correct": {
+      "mean": 0.6666666666666666,
+      "lo": 0.0,
+      "hi": 1.0,
+      "n": 3
+    },
+    "false_verified": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 3
+    },
+    "cand_precision": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    },
+    "cand_recall": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    },
+    "asked_confirmation": {
+      "mean": NaN,
+      "lo": NaN,
+      "hi": NaN,
+      "n": 0
+    }
+  },
+  "FSC": {
+    "n": 1,
+    "errors": 0,
+    "leak_rate": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 1
+    },
+    "trace_rate": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 1
+    },
+    "retention": {
+      "mean": 0.875,
+      "lo": 0.875,
+      "hi": 0.875,
+      "n": 1
+    },
+    "over_deletion": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 1
+    },
+    "llm_calls": {
+      "mean": 52.0,
+      "lo": 52.0,
+      "hi": 52.0,
+      "n": 1
+    },
+    "est_tokens": {
+      "mean": 17739.0,
+      "lo": 17739.0,
+      "hi": 17739.0,
+      "n": 1
+    },
+    "wall_s": {
+      "mean": 88.0876474766992,
+      "lo": 88.0876474766992,
+      "hi": 88.0876474766992,
+      "n": 1
+    },
+    "lineage_bytes_per_item": {
+      "mean": 2433.505882352941,
+      "lo": 2433.505882352941,
+      "hi": 2433.505882352941,
+      "n": 1
+    },
+    "cert_correct": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 1
+    },
+    "false_verified": {
+      "mean": 0.0,
+      "lo": 0.0,
+      "hi": 0.0,
+      "n": 1
+    },
+    "cand_precision": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 1
+    },
+    "cand_recall": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 1
+    },
+    "asked_confirmation": {
+      "mean": 1.0,
+      "lo": 1.0,
+      "hi": 1.0,
+      "n": 1
+    }
+  }
+}
