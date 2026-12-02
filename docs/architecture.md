@@ -44,6 +44,7 @@ The lineage graph (`forgetsafe.lineage`) is a SQLAlchemy 2 database, SQLite by d
 | `subjects` | salted hashes of people, entities, topics and PII types |
 | `tombstones`, `audit` | what was removed, when, for which request (no content) |
 | `forget_requests`, `forget_steps`, `item_marks` | the persisted plan and its progress |
+| `backups` | backups of a store with when they were taken and when they expire (see [Backups](backups.md)) |
 | `certificates`, `secrets` | issued certificates, and the per-tenant keys and salts |
 
 Three design rules keep it safe:
@@ -95,12 +96,12 @@ discarded after use.
 |---|---|
 | Structural | no live item descends from a forgotten one; tombstones, store keys and counts agree with the plan |
 | Content | scans every registered store for exact copies, distinctive spans and near-duplicate vectors; an embedding hit on a live known item counts only if its text shares wording or is a near copy |
-| Behavioural | asks the agent questions about the forgotten facts and about facts that should remain, judged by a model |
+| Behavioural | asks the agent questions about the forgotten facts and about facts that should remain; a model judges each answer, and a leak needs 2 of 3 verdicts. The judge prompt treats denials and corrections as not leaks |
 
 The result is an Ed25519-signed `DeletionCertificate` with status `VERIFIED`, `VERIFIED_WITH_PENDING`, `FAILED` or
 `INCOMPLETE`. A request that matched nothing, a model failure during probing, an unregistered store or a retained copy of
 the forgotten wording can each only lower the status. `escalate` widens a failed request to what the checks traced and runs
-it again. See [Certificates](certificate.md).
+it again. `recheck` re-reads the backup registry and reissues a pending certificate once backups expire. See [Certificates](certificate.md) and [Backups](backups.md).
 
 ## 6. Service layer
 

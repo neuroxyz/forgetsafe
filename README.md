@@ -67,6 +67,12 @@ only (B3) still leaks 25% through context-only contamination. ForgetSafe leaked 
 restatements and copies of forgotten wording that the gold label ignores. See [docs/benchmarks.md](docs/benchmarks.md) and
 [KNOWN_LIMITATIONS.md](benchmarks/KNOWN_LIMITATIONS.md) for every failure, including the verifier bugs found and fixed along the way.
 
+**With a real model.** One persona against a hosted model (`gpt-5.6-luna`) and the real MiniLM embedder: deleting only the raw turn leaked 100%;
+ForgetSafe leaked 0% and left no trace in any store. Certificates: subject, natural language and accepted-candidates `VERIFIED`; item `INCOMPLETE`
+(six retained items still hold the forgotten wording). The first real-model run found two bugs the fakes hid (an entity prompt without its JSON schema,
+and a judge that flagged denials as leaks), both fixed and measured. This is one persona and one model, so it shows the pipeline works but gives no rates:
+[details](docs/benchmarks.md#real-model-and-embedder).
+
 Library delete API versus the same library wrapped by ForgetSafe:
 
 | library | backend | arm | leak | trace exact | trace casefold | retention | certificate |

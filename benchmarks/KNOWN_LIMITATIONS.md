@@ -1,14 +1,14 @@
 # Known limitations and failures
 
-Every failure observed while building and running ForgetBench, recorded as found. Items marked **decision needed** are
-proposals; thresholds and benchmark policy are not changed after seeing test results without agreement.
+Every failure observed while building and running ForgetBench, recorded as found. Thresholds and benchmark policy are not
+changed after seeing test results without agreement; each run after a fix uses fresh seeds.
 
 ## How the numbers were produced
 
 * **Five evaluation runs**, each on fresh seeds, because the verifier and the fake judge were fixed after looking at results
   (`results-quick*.md`; seeds 1-3, 11-13, 21-23, 31-33 and 41-43). The table in the README is the last one (`results-quick-v3.md`).
   Earlier runs are kept so the history is visible. Run 4 informed fixes, so only run 5 is clean of them.
-* **Deterministic fakes, not a real model.** The fake model extracts only first-person sentences and the fake embedder is a
+* **The five runs above use deterministic fakes, not a real model.** The fake model extracts only first-person sentences and the fake embedder is a
   hashed bag of words. Absolute numbers will not transfer to a real model or embedder, and the data is templated, so linguistic
   variety is low.
 * **`--quick` only.** The 200-persona `--full` run was not executed. The quick preset uses 5-8 sessions of 10-20 turns, smaller than
@@ -24,7 +24,7 @@ proposals; thresholds and benchmark policy are not changed after seeing test res
 | 2 | **Retained duplicates were excused silently** (names or wording that also stand in items outside the request). | Fixed: reported as `INCOMPLETE` with a count, not excused. |
 | 3 | Behavioural judge false positives: words from a forgotten fact scattered across unrelated retained sentences. Fuzzy matches (ratio 90) collided on near-identical templated sentences. | Fixed in the fake judge (co-occurrence in one statement) and by requiring spans of 24+ characters for fuzzy matching. |
 | 4 | **Embedding-trace threshold was degenerate.** Calibration picked 0.50 (grid edge, F1 0.61): labels counted any neighbour whose source text held the value, including long summaries. | Fixed in run 4-5: an embedding hit on a live known item counts only with matching wording or a near copy (score 0.97); calibration labels near-copies only. Calibration now picks 0.70 (F1 0.79) and ForgetSafe's trace rate is 0%. Verified only with the fake embedder at scale. |
-| 5 | **Judge-prompt calibration is a three-way tie** (accuracy 1.0 for default, strict and lenient) because the fake model ignores instruction text, so the "chosen" prompt is just the default. | Needs a real model. |
+| 5 | **Judge-prompt calibration is a three-way tie with the fake model**, which ignores instruction text. | Measured with a real model instead: `python -m benchmarks.judge_check` (38 labelled answers). See items 10 and 13. |
 | 6 | **Supersede left restatements.** | Fixed: supersede also removes other facts sharing a named entity with the old one (`supersede_restatements`, default on). Native-scope leak 16.7% to 0%. It can over-remove a fact that merely mentions the same place. |
 | 7 | **Natural-language requests were never evaluated.** | Evaluated with the `FSC` system: candidates the system rates as matches are accepted. Recall 100%, precision 90%, 2.3% over-deletion, 59 of 60 `VERIFIED`. The default confidence threshold is still never reached with the fakes, so every request asks for confirmation. Fakes only. |
 | 8 | **Over-deletion is undercounted.** Facts that share a turn with a forgotten fact are ambiguous in the gold labels and excluded from both sets, and most keep-facts are restated elsewhere, so collateral loss from whole-turn deletion barely shows (0.0%). | Gold-label design limit. |
@@ -78,4 +78,4 @@ These are smoke checks, not benchmark results.
 
 * The sentence-transformers wrapper is exercised with a real model only in the smoke checks above, and the CI tests use an injected stand-in.
 * Probes are never persisted, so `verify(request_id)` run later cannot repeat content or behavioural probes.
-* No hosted model API (OpenAI or similar) was exercised; the OpenAI-compatible client was tested against a local stub and a real Ollama server.
+* One hosted model (`gpt-5.6-luna`) was exercised on one persona. Other providers and models were not; the OpenAI-compatible client was also tested against a local stub and Ollama.

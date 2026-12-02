@@ -15,6 +15,16 @@ Generated from the docstrings. The REST API has its own interactive reference at
         - verify_certificate
         - ForgetRequest
         - MemoryGraph
+        - recheck
+        - recheck_pending
+        - register_backup
+        - list_backups
+        - retire_backup
+        - Backup
+
+## Backups
+
+::: forgetsafe.backups
 
 ## Memory and pipeline
 

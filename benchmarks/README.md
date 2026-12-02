@@ -51,6 +51,7 @@ when only some are.
 | B3 | full input lineage, no context lineage, no rederivation (delete everything downstream) |
 | FS | ForgetSafe given the same seed items |
 | FSN | ForgetSafe with the request's native scope (exercises resolution, incl. natural language and supersede) |
+| FSC | natural-language requests only: the candidates the system itself rates as matches are accepted (reports candidate precision and recall) |
 
 All baselines get the same seed items, so differences come from what happens downstream of
 them, not from how the request was resolved.
@@ -76,6 +77,13 @@ The embedding-trace threshold and the probe-judge prompt are chosen on a **held-
 with its own personas, never on the evaluation seeds. The chosen values and the full threshold
 curve are in `calibration-*.json`. Thresholds are not changed after seeing test results; any
 proposed change goes to `KNOWN_LIMITATIONS.md` for a decision.
+
+## Real model
+
+`python -m benchmarks.real --llm MODEL@BASE_URL --embedder st` runs small personas (24 turns) against any OpenAI-compatible endpoint, with the
+key in `FORGETBENCH_API_KEY`. It saves each persona as it finishes and uses a fixed, uncalibrated threshold. `python -m benchmarks.judge_check --llm MODEL@BASE_URL`
+measures the behavioural judge on hand-labelled answers. Results are in `results/results-real-*.md` and `results/judge-check-*.json`; the findings are in
+`docs/benchmarks.md`.
 
 ## External benchmarks
 

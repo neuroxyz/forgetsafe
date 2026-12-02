@@ -37,7 +37,7 @@ this reason: "unproven" fits neither "verified with pending" nor "failed".)
 | `previous_certificate_id` | present only on a certificate issued by `recheck`: the one it replaces |
 | `structural` | `passed`, number of items checked, `failures` (id and reason) |
 | `content` | `performed`, probe counts, stores scanned, and `traces` (item id, store, key, span type) |
-| `behavioural` | `performed`, probe count, `leak_rate`, `retention_rate` |
+| `behavioural` | `performed`, probe count, `leak_rate`, `retention_rate`. A leak needs 2 of 3 judge verdicts |
 | `status`, `status_reasons` | the outcome and why |
 | `forgetsafe_version`, `key_id`, `signature` | provenance |
 

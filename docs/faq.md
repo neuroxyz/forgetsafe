@@ -12,7 +12,9 @@ profile in its prompt can repeat the profile even though the profile was never o
 **Does it need a real model?**
 Only for the model-backed steps: fact extraction, summaries, natural-language scope resolution and verification probes. Everything
 runs offline with the deterministic fakes in `forgetsafe.testing`, which is how the tests and the benchmark run. For real
-use, point `OpenAICompatibleLLM` at OpenAI, vLLM, Ollama or LM Studio.
+use, point `OpenAICompatibleLLM` at OpenAI, vLLM, Ollama or LM Studio. It has been run end to end on one persona against a hosted model
+(see the [benchmark](benchmarks.md#real-model-and-embedder)); small local models (1.5B, 4B) were too weak or too slow to finish. Prompts and the
+behavioural judge were tuned against that one model, so check another with `python -m benchmarks.judge_check --llm MODEL@URL`.
 
 **Is a `VERIFIED` certificate a legal guarantee?**
 No. It is engineering evidence about the stores ForgetSafe could reach, signed so it cannot be edited. It is not legal advice and
@@ -25,6 +27,9 @@ items were kept by policy, or other retained items still hold the same names or 
 **Why did I get `FAILED`?**
 A trace or leak was found, or a structural check failed. The request stays open. Use `forget(..., escalate=True)` to widen it to the
 traced items. Note that verification can be stricter than the ground truth; the benchmark measures how often.
+
+**A backup still holds the data. How does the certificate clear?**
+Register the backup with its expiry, then `recheck` after it passes. See [Backups](backups.md).
 
 **What happens if the process dies during a deletion?**
 Call `resume(memory, request_id)`. Steps are persisted before they run and are idempotent. Until it finishes, writes for that
