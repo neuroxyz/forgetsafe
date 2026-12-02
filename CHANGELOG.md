@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-02
+
+### Added
+- `FactScope`: forget facts and cut only the stating sentence out of the message they came from, keeping the message's other facts. A fact that
+  is not worded the same way in its message cannot be cut out, so that message is removed whole. The request (ids only) is kept between the plan and the confirmation.
+
+### Changed
+- MCP `plan_forget` uses `FactScope` for facts by default, and lists any other memories the plan would remove in `also_removed`, with a short preview, so the person can approve it knowingly.
+  `include_sources=false` still forgets the facts alone.
+
+### Fixed
+- Forgetting one fact through the MCP server also deleted unrelated facts that were extracted from the same message.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added

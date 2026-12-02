@@ -7,7 +7,7 @@ from forgetsafe.testing.fixtures import make_memory_graph
 
 
 def test_import_and_version() -> None:
-    assert forgetsafe.__version__ == "0.2.0"
+    assert forgetsafe.__version__ == "0.2.1"
 
 
 def test_request_defaults_to_dry_run() -> None:

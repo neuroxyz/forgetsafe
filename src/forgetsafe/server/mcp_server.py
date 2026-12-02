@@ -22,6 +22,7 @@ from forgetsafe._version import __version__
 from forgetsafe.forget.execute import _row, confirm, forget
 from forgetsafe.forget.resolve import (
     ConfirmationRequired,
+    FactScope,
     ForgetReason,
     ForgetRequest,
     ItemScope,
@@ -46,8 +47,9 @@ INSTRUCTIONS = (
     "Use remember to store something and recall to look it up. To forget, call plan_forget "
     "first, show the person what it would remove, and call confirm_forget only after they "
     "agree. Never call confirm_forget on your own initiative. Pass plan_forget only the "
-    "memories the person meant, since recall also returns weak matches. Plans and certificates never "
-    "contain the forgotten text."
+    "memories the person meant, since recall also returns weak matches, and show the person "
+    "any other memories the plan lists in also_removed. Certificates never contain the "
+    "forgotten text."
 )
 MAX_TEXT = 8000
 MAX_PREVIEW = 120
@@ -271,6 +273,7 @@ def create_server(
         everything: bool = False,
         preview_candidates: bool = False,
         include_sources: bool = True,
+        preview_collateral: bool = True,
     ) -> dict[str, Any]:
         """Show what forgetting would remove. Nothing is deleted.
 
@@ -280,17 +283,27 @@ def create_server(
         preview_candidates to include a short text preview of each candidate when the plan
         asks you to choose among candidates.
 
-        When item_ids are facts (as recall returns), the messages they were extracted from
-        are added by default, because the information would otherwise stay in the store. The
-        plan lists them in added_sources. Other facts from those same messages go too; pass
-        include_sources=false to forget the facts alone.
+        When item_ids are facts (as recall returns), the sentence that states each one is
+        removed from the message it came from, and other facts in that message stay. If a
+        fact cannot be cut out that way, the whole message goes, and any other memories lost
+        with it are listed in also_removed with a short preview: show them to the person
+        before they confirm. Pass include_sources=false to forget the facts alone, which
+        leaves the information in the message and fails verification.
         """
         user = user_of(user_id)
         scope = _scope(item_ids, session_id, subject_type, subject_value, description, everything)
+        requested = set(scope.ids) if isinstance(scope, ItemScope) else set()
         added: list[str] = []
+        asked_about_facts = False
+        if isinstance(scope, ItemScope):
+            kinds = {i.kind for i in memory.graph.get_items(scope.ids).values()}
+            asked_about_facts = ItemKind.FACT in kinds
         if include_sources and isinstance(scope, ItemScope):
-            added = [i for i in _sources_of(memory, scope.ids) if i not in scope.ids]
-            scope = ItemScope(ids=[*scope.ids, *added])
+            if kinds == {ItemKind.FACT}:
+                scope = FactScope(ids=scope.ids)
+            elif ItemKind.FACT in kinds:
+                added = [i for i in _sources_of(memory, scope.ids) if i not in scope.ids]
+                scope = ItemScope(ids=[*scope.ids, *added])
         try:
             result = forget(
                 memory,
@@ -315,17 +328,42 @@ def create_server(
                 if text is not None:
                     entry["preview"] = text[:MAX_PREVIEW]
             candidates.append(entry)
+        collateral = []
+        # Facts extracted from a message that was itself the request are the forgotten
+        # information, not collateral: only a request about facts can lose other ones.
+        for planned in plan.items if asked_about_facts else []:
+            if planned.kind != ItemKind.FACT.value or planned.item_id in requested:
+                continue
+            if planned.action.value == "keep_and_flag":
+                continue
+            entry = {"item_id": planned.item_id, "kind": planned.kind}
+            if preview_collateral:
+                fact = memory.graph.get_item(planned.item_id)
+                text = memory.read_text(fact) if fact else None
+                if text is not None:
+                    entry["preview"] = text[:MAX_PREVIEW]
+            collateral.append(entry)
+        if collateral:
+            warning = (
+                f"This would also remove {len(collateral)} other memor"
+                f"{'y' if len(collateral) == 1 else 'ies'}: show them to the person first. "
+            )
+        else:
+            warning = ""
         return {
             "request_id": result.request_id,
             "scope": plan.scope_kind,
             "items_affected": len(plan.items),
+            "sentences_cut_from_messages": len(plan.redactions),
+            "also_removed": collateral,
             "counts": plan.counts(),
             "needs_candidate_choice": plan.needs_confirmation,
             "candidates": candidates,
             "added_sources": added,
             "summary": plan.summary(),
             "next": (
-                "Show this to the person. If they agree, call confirm_forget with request_id"
+                warning
+                + "Show this to the person. If they agree, call confirm_forget with request_id"
                 + (" and the confirmed_item_ids they chose." if plan.needs_confirmation else ".")
                 if plan.items or plan.needs_confirmation
                 else "Nothing matched, so there is nothing to forget."

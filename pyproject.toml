@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "forgetsafe"
-version = "0.2.0"
+version = "0.2.1"
 description = "Lineage-complete deletion for AI agent memory, with verifiable deletion certificates."
 readme = "README.md"
 license = "MIT"

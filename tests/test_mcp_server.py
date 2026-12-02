@@ -216,25 +216,83 @@ async def test_real_stdio_process_end_to_end(tmp_path: Path) -> None:
     assert (tmp_path / "lineage.db").exists()
 
 
-async def test_forgetting_a_recalled_fact_also_forgets_the_message_it_came_from(
+async def test_forgetting_a_recalled_fact_cuts_only_its_sentence_from_the_message(
     tmp_path: Path,
 ) -> None:
-    settings = Settings(home=tmp_path)
-    memory = build_memory_graph(settings, "default")
+    memory = build_memory_graph(Settings(home=tmp_path), "default")
     server = create_server(memory, default_user="maya")
     async with Client(server) as client:
-        stored = await call(client, "remember", {"text": TEXT})
+        stored = await call(client, "remember", {"text": f"{TEXT} I live in Dhaka."})
+        assert stored["facts_extracted"] == 2
         found = await call(client, "recall", {"query": SECRET})
-        fact = next(m for m in found["memories"] if m["kind"] == "fact")
+        fact = next(m for m in found["memories"] if SECRET in m["text"])
         assert fact["source_ids"] == [stored["item_id"]]
 
         plan = await call(client, "plan_forget", {"item_ids": [fact["item_id"]]})
-        assert plan["added_sources"] == [stored["item_id"]]
+        assert plan["scope"] == "facts" and plan["sentences_cut_from_messages"] == 1
+        assert plan["also_removed"] == [] and plan["added_sources"] == []
         done = await call(client, "confirm_forget", {"request_id": plan["request_id"]})
         assert done["certificate_status"] == "VERIFIED"
-    for path in tmp_path.rglob("*"):
-        if path.is_file():
-            assert SECRET.encode() not in path.read_bytes(), path.name
+
+        kept = await call(client, "recall", {"query": "Dhaka"})
+        assert any("Dhaka" in m["text"] for m in kept["memories"])
+        assert not any(
+            SECRET in m["text"]
+            for m in (await call(client, "recall", {"query": SECRET}))["memories"]
+        )
+    files = [p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()]
+    assert not any(SECRET.encode() in blob for blob in files)
+    assert any(b"Dhaka" in blob for blob in files)
+
+
+async def test_a_message_with_one_sentence_is_removed_whole(tmp_path: Path) -> None:
+    server = create_server(build_memory_graph(Settings(home=tmp_path), "default"), default_user="u")
+    async with Client(server) as client:
+        await call(client, "remember", {"text": TEXT})
+        fact = next(
+            m
+            for m in (await call(client, "recall", {"query": SECRET}))["memories"]
+            if m["kind"] == "fact"
+        )
+        plan = await call(client, "plan_forget", {"item_ids": [fact["item_id"]]})
+        done = await call(client, "confirm_forget", {"request_id": plan["request_id"]})
+        assert done["certificate_status"] == "VERIFIED"
+    assert not any(SECRET.encode() in p.read_bytes() for p in tmp_path.rglob("*") if p.is_file())
+
+
+async def test_the_plan_names_other_memories_that_would_be_lost_with_the_message(
+    tmp_path: Path,
+) -> None:
+    memory = build_memory_graph(Settings(home=tmp_path), "default")
+    server = create_server(memory, default_user="u")
+    async with Client(server) as client:
+        await call(client, "remember", {"text": "I lived in Chittagong. I love Biriyani."})
+        facts = (await call(client, "recall", {"query": "Chittagong"}))["memories"]
+        target = next(m for m in facts if "Chittagong" in m["text"])
+        fact_item = memory.graph.get_item(target["item_id"])
+        assert fact_item is not None
+        memory.text_store.put(fact_item.store_key, "I used to stay in the port city")
+
+        plan = await call(client, "plan_forget", {"item_ids": [target["item_id"]]})
+        assert plan["sentences_cut_from_messages"] == 0
+        assert [c["preview"] for c in plan["also_removed"]] == ["I love Biriyani"]
+        assert "also remove 1 other memory" in plan["next"]
+
+        bare = await call(
+            client,
+            "plan_forget",
+            {"item_ids": [target["item_id"]], "preview_collateral": False},
+        )
+        assert bare["also_removed"] and all("preview" not in c for c in bare["also_removed"])
+
+
+async def test_asking_about_a_message_never_lists_its_own_facts_as_collateral(
+    server: MCPServer,
+) -> None:
+    async with Client(server) as client:
+        stored = await call(client, "remember", {"text": TEXT})
+        plan = await call(client, "plan_forget", {"item_ids": [stored["item_id"]]})
+        assert plan["also_removed"] == [] and SECRET not in json.dumps(plan)
 
 
 async def test_opting_out_of_sources_leaves_the_message_and_verification_says_so(

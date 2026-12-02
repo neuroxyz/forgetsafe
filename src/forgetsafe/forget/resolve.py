@@ -48,6 +48,18 @@ class ItemScope(_Scope):
     ids: list[str]
 
 
+class FactScope(_Scope):
+    """Facts to forget, together with the sentence that states each one.
+
+    Where a source message says other things too, only that sentence is cut out of it and
+    the other facts stay. A fact that is not worded the same way in its source cannot be
+    cut out, so that source message is removed whole.
+    """
+
+    kind: Literal["facts"] = "facts"
+    ids: list[str]
+
+
 class SessionScope(_Scope):
     """Everything said in the given sessions."""
 
@@ -102,6 +114,7 @@ class SupersedeScope(_Scope):
 
 Scope = Annotated[
     ItemScope
+    | FactScope
     | SessionScope
     | TimeScope
     | SubjectScope
@@ -189,6 +202,8 @@ def resolve(mg: MemoryGraph, request: ForgetRequest, policy: ForgetPolicy) -> Re
             if i in owned and owned[i].tenant_id == t and owned[i].user_id == u
         ]
         return Resolution(seeds=seeds, unmatched=len(set(scope.ids)) - len(seeds))
+    if isinstance(scope, FactScope):
+        return _resolve_facts(mg, request, scope)
     if isinstance(scope, SessionScope):
         items = [
             i
@@ -225,6 +240,24 @@ def resolve(mg: MemoryGraph, request: ForgetRequest, policy: ForgetPolicy) -> Re
     if isinstance(scope, SupersedeScope):
         return _resolve_supersede(mg, request, scope, policy)
     return _resolve_natural_language(mg, request, scope, policy)
+
+
+def _resolve_facts(mg: MemoryGraph, request: ForgetRequest, scope: FactScope) -> Resolution:
+    ids = list(dict.fromkeys(scope.ids))
+    owned = mg.graph.get_items(ids)
+    facts = [
+        owned[i]
+        for i in ids
+        if i in owned
+        and owned[i].kind is ItemKind.FACT
+        and owned[i].tenant_id == request.tenant_id
+        and owned[i].user_id == request.user_id
+    ]
+    res = Resolution(unmatched=len(ids) - len(facts))
+    for fact in facts:
+        _cut_claim(mg, res, fact)
+    res.seeds = list(dict.fromkeys(res.seeds))
+    return res
 
 
 def _resolve_supersede(

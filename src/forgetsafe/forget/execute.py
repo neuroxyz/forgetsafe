@@ -31,6 +31,7 @@ from forgetsafe.forget.plan import (
 from forgetsafe.forget.rederive import rederive_derivation
 from forgetsafe.forget.resolve import (
     ConfirmationRequired,
+    FactScope,
     ForgetRequest,
     ItemScope,
     Resolution,
@@ -96,6 +97,11 @@ class ForgetResult:
 # ----- persistence --------------------------------------------------------------------
 
 
+# These scopes hold only ids and replacement text, and a confirmed request must repeat
+# their resolution to know which sentences to cut, so the request itself is kept.
+_PAYLOAD_SCOPES = (SupersedeScope, FactScope)
+
+
 def _payload_key(request_id: str) -> str:
     return f"req:{request_id}"
 
@@ -106,7 +112,7 @@ def _save(mg: MemoryGraph, request: ForgetRequest, plan: ForgetPlan, policy: For
         "plan": plan.model_dump(mode="json", exclude={"steps"}),
         "policy": policy.model_dump(mode="json"),
         "keep_ids": [i.item_id for i in plan.items if i.action is Action.KEEP_AND_FLAG],
-        "has_payload": isinstance(request.scope, SupersedeScope),
+        "has_payload": isinstance(request.scope, _PAYLOAD_SCOPES),
     }
     with mg.graph.engine.begin() as conn:
         conn.execute(
@@ -161,7 +167,7 @@ def _save(mg: MemoryGraph, request: ForgetRequest, plan: ForgetPlan, policy: For
                 ],
             )
     # other scopes can name what is being forgotten, so only their seed ids are kept
-    if isinstance(request.scope, SupersedeScope):
+    if isinstance(request.scope, _PAYLOAD_SCOPES):
         mg.text_store.put(
             _payload_key(request.request_id), request.model_dump_json(exclude={"dry_run"})
         )
@@ -715,7 +721,7 @@ def cancel(mg: MemoryGraph, request_id: str) -> None:
         raise PipelineError(
             f"request {request_id} is {row['status']}; only planned requests can be cancelled"
         )
-    mg.text_store.delete(_payload_key(request_id))  # a no-op unless it was a supersede
+    mg.text_store.delete(_payload_key(request_id))  # a no-op unless the scope kept its request
     _set_status(mg, request_id, "cancelled")
 
 

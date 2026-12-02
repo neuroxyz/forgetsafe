@@ -22,7 +22,8 @@ Forgetting takes two calls on purpose. `plan_forget` accepts item ids, a session
 or everything. The agent shows the plan to you, and `confirm_forget` runs only after you agree. `confirm_forget` is marked destructive,
 so clients that ask before running such a tool will ask. **Do not put `confirm_forget` on an auto-approve list.**
 
-Plans and certificates carry ids, kinds and counts. They never contain the forgotten text.
+Plans and certificates carry ids, kinds and counts, and certificates never contain the forgotten text. A plan can also list other memories it would remove
+along with the one you asked about (`also_removed`, with a short preview), so you can approve it knowingly.
 
 ## Connect Claude Code
 
@@ -67,17 +68,20 @@ model, and set `FORGETSAFE_EMBEDDER=st`, for general text and meaningful search.
 
 ## What a session looks like
 
-This is a real Claude Code session against the server (Claude Code 2.1.334, offline test model), condensed:
+This is a real Claude Code session against the server (offline test model), condensed:
 
 1. *remember* "I adore Zebramark the pet. I live in Dhaka." stored one message and extracted two facts.
-2. *recall* "Zebramark" returned both facts.
-3. *plan_forget* with those ids added the original message, because forgetting only the facts would have left the text in the store.
-   The plan listed 8 items.
-4. After the user approved, *confirm_forget* removed 2 facts, 1 message, 2 embeddings, 1 cache entry and 2 index entries.
-5. The certificate was `VERIFIED` with a valid signature, and a byte search of the data directory found no trace of the word.
+2. *recall* "Zebramark" returned both facts, one of them a weak, unrelated match.
+3. *plan_forget* with only the Zebramark fact planned to remove the fact, its embedding, a cache entry and an index entry, and to cut the sentence
+   "I adore Zebramark the pet." out of the original message. `also_removed` was empty, because "I live in Dhaka." stays in the message.
+4. After the user approved, *confirm_forget* ran it. The certificate was `VERIFIED` with a valid signature.
+5. A byte search of the data directory found no trace of the word. "Dhaka" was still recalled and still stored.
 
-The same session also showed a mistake to avoid: `recall` returns ranked matches, not filtered ones, so the agent passed an unrelated fact
-(Dhaka) to the plan and it was deleted too. Show the plan to the person, and pass `plan_forget` only the memories they meant.
+If a fact is not worded the same way in its message, the sentence cannot be cut out and the whole message goes. The plan then lists the other facts lost with it in
+`also_removed`. Show that list to the person before confirming. Pass `include_sources=false` only to forget a fact on its own: it leaves the information in the message,
+so verification fails.
+
+Pass `plan_forget` only the memories the person meant. `recall` returns ranked matches, not filtered ones, and a weak match passed to the plan is deleted.
 
 ## Limits
 

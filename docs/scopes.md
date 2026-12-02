@@ -27,6 +27,7 @@ belong to anyone else are ignored and counted as `unmatched`.
 | Scope | Selects | Example |
 |---|---|---|
 | `ItemScope(ids)` | specific items | `ItemScope(ids=[turn.id])` |
+| `FactScope(ids)` | facts to forget, cutting only the stating sentence out of the message | `FactScope(ids=[fact.id])` |
 | `SessionScope(session_ids)` | everything said in those sessions | `SessionScope(session_ids=["s1"])` |
 | `TimeScope(start, end)` | everything created in `[start, end)` | last week's conversations |
 | `SubjectScope(type, value)` | everything tagged with a subject | `SubjectScope(type="person", value="my ex")`, `SubjectScope(type="pii_type", value="health")` |
@@ -34,6 +35,13 @@ belong to anyone else are ignored and counted as `unmatched`.
 | `UserScope()` | account deletion: everything held for the user | |
 | `NaturalLanguageScope(text)` | a free-text request | `"forget everything about my ex"` |
 | `SupersedeScope(old_fact_id, new_text)` | a correction | `SupersedeScope(old_fact_id=f.id, new_text="I live in Dhaka")` |
+
+## Facts
+
+`ItemScope` with a fact id forgets that fact and leaves the message it came from, so the information stays in the store and verification fails.
+`FactScope` is for forgetting what a fact says. Where the message states other things too, only the stating sentence is cut out and the other facts stay.
+A fact that is not worded the same way in its message cannot be cut out, so that whole message is removed and the plan lists the other facts lost with it.
+The request itself (ids only) is kept between the plan and the confirmation, so the same sentences are cut when you confirm.
 
 ## Subject scopes and content that has not been consolidated yet
 

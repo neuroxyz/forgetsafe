@@ -7,7 +7,7 @@ ForgetSafe needs **Python 3.10 or newer**. It is published on [PyPI](https://pyp
 ```bash
 pip install forgetsafe              # core library
 pip install "forgetsafe[server]"    # + REST API and the forgetsafe command
-pip install "forgetsafe==0.2.0"     # pin a release
+pip install "forgetsafe==0.2.1"     # pin a release
 ```
 
 To try an unreleased change, install from GitHub: `pip install "forgetsafe[server] @ git+https://github.com/neuroxyz/forgetsafe"`.

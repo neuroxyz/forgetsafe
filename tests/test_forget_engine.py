@@ -10,6 +10,7 @@ from forgetsafe.forget.execute import cancel, confirm, forget, load_plan, resume
 from forgetsafe.forget.plan import Action, ForgetPolicy, Phase, PlanStep
 from forgetsafe.forget.resolve import (
     ConfirmationRequired,
+    FactScope,
     ForgetReason,
     ForgetRequest,
     ItemScope,
@@ -22,7 +23,14 @@ from forgetsafe.forget.resolve import (
     UserScope,
 )
 from forgetsafe.lineage.graph import ForgetInProgress, ForgottenInputError
-from forgetsafe.lineage.model import ItemKind, ItemStatus, Origin, SubjectType, utcnow
+from forgetsafe.lineage.model import (
+    ItemKind,
+    ItemStatus,
+    MemoryItem,
+    Origin,
+    SubjectType,
+    utcnow,
+)
 from forgetsafe.pipeline.errors import PipelineError
 from forgetsafe.pipeline.memory import MemoryGraph
 
@@ -636,3 +644,71 @@ def test_supersede_also_removes_restatements_of_the_old_value() -> None:
     assert res.status == "completed"
     assert_no_trace(mg, "Chittagong")
     assert any("Biriyani" in x for x in live_texts(mg))
+
+
+def _fact_with(mg: MemoryGraph, word: str) -> MemoryItem:
+    return next(
+        f
+        for f in mg.graph.find_items(mg.tenant_id, U, kinds=[ItemKind.FACT])
+        if word in (mg.read_text(f) or "")
+    )
+
+
+def test_fact_scope_cuts_the_stating_sentence_and_keeps_the_other_facts() -> None:
+    mg, _ = planted()
+    t = mg.add_turn(U, "s9", "user", "I lived in Chittagong. I love Biriyani.")
+    mg.end_session(U, "s9")
+    fact = _fact_with(mg, "Chittagong")
+    plan = forget(mg, req(mg, FactScope(ids=[fact.id]), dry_run=True)).plan
+    assert plan.redactions and t.id not in plan.seeds
+    res = forget(mg, req(mg, FactScope(ids=[fact.id])))
+    assert res.status == "completed" and res.certificate is not None
+    assert_no_trace(mg, "Chittagong")
+    assert mg.read_text(t) == "I love Biriyani."
+    assert any("Biriyani" in x for x in live_texts(mg))
+
+
+def test_fact_scope_removes_the_whole_message_when_the_fact_is_not_worded_the_same() -> None:
+    mg, _ = planted()
+    t = mg.add_turn(U, "s9", "user", "I lived in Chittagong. Nice.")
+    (f,) = mg.extract_facts([t.id])
+    mg.text_store.put(f.store_key, "I used to stay in the port city")
+    plan = forget(mg, req(mg, FactScope(ids=[f.id]), dry_run=True)).plan
+    assert plan.redactions == [] and set(plan.seeds) == {f.id, t.id}
+
+
+def test_fact_scope_ignores_other_kinds_and_other_users() -> None:
+    mg, _ = planted()
+    t = mg.add_turn(U, "s9", "user", "I like green tea.")
+    (f,) = mg.extract_facts([t.id])
+    other = mg.add_turn("user-2", "x", "user", "I keep my own secret")
+    (other_fact,) = mg.extract_facts([other.id])
+    plan = forget(mg, req(mg, FactScope(ids=[t.id, other_fact.id, f.id]), dry_run=True)).plan
+    assert f.id in plan.seeds and plan.unmatched == 2
+    assert other_fact.id not in plan.seeds and other.id not in plan.seeds
+    assert mg.read_text(other_fact) is not None
+
+
+def test_fact_scope_keeps_its_sentence_cut_between_the_plan_and_the_confirmation() -> None:
+    mg, _ = planted()
+    t = mg.add_turn(U, "s9", "user", "I lived in Chittagong. I love Biriyani.")
+    mg.end_session(U, "s9")
+    fact = _fact_with(mg, "Chittagong")
+    planned = forget(mg, req(mg, FactScope(ids=[fact.id]), dry_run=True))
+    assert planned.plan.redactions and mg.text_store.exists(f"req:{planned.request_id}")
+    assert mg.read_text(t) == "I lived in Chittagong. I love Biriyani."  # a plan changes nothing
+    done = confirm(mg, planned.request_id)
+    assert done.status == "completed" and done.certificate is not None
+    assert mg.read_text(t) == "I love Biriyani."
+    assert_no_trace(mg, "Chittagong")
+    assert not mg.text_store.exists(f"req:{planned.request_id}")
+
+
+def test_cancelling_a_fact_plan_removes_the_saved_request() -> None:
+    mg, _ = planted()
+    t = mg.add_turn(U, "s9", "user", "I lived in Chittagong. I love Biriyani.")
+    mg.end_session(U, "s9")
+    planned = forget(mg, req(mg, FactScope(ids=[_fact_with(mg, "Chittagong").id]), dry_run=True))
+    cancel(mg, planned.request_id)
+    assert not mg.text_store.exists(f"req:{planned.request_id}")
+    assert mg.read_text(t) == "I lived in Chittagong. I love Biriyani."
