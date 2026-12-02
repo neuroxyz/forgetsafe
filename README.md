@@ -1,5 +1,7 @@
 # ForgetSafe
 
+[![PyPI](https://img.shields.io/pypi/v/forgetsafe)](https://pypi.org/project/forgetsafe/) [![Python](https://img.shields.io/pypi/pyversions/forgetsafe)](https://pypi.org/project/forgetsafe/) [![CI](https://github.com/neuroxyz/forgetsafe/actions/workflows/ci.yml/badge.svg)](https://github.com/neuroxyz/forgetsafe/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 ForgetSafe makes AI agent memory truly forgettable: one request removes a memory from raw logs, extracted facts, summaries, profiles, vector indexes and caches, and proves it with a signed certificate.
 
 ![How ForgetSafe follows data](docs/assets/how-it-works.svg)
