@@ -126,10 +126,17 @@ These are measurement and diagnosis papers; the descriptions above come from the
 
 ## Installation
 
-Python 3.10 or newer. Not on PyPI yet; install from the repository:
+Python 3.10 or newer.
 
 ```bash
-pip install "forgetsafe[server] @ git+https://github.com/neuroxyz/forgetsafe"
+pip install forgetsafe              # the library
+pip install "forgetsafe[server]"    # plus the REST API and the forgetsafe command
+```
+
+To run the examples or the Docker setup, clone the repository (they are not part of the package):
+
+```bash
+git clone https://github.com/neuroxyz/forgetsafe && cd forgetsafe
 python examples/standalone_demo.py     # offline, no model or key needed
 docker compose up --build -d           # or run the API with PostgreSQL and Qdrant
 ```

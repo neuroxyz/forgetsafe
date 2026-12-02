@@ -1,15 +1,16 @@
 # Installation
 
-ForgetSafe needs **Python 3.10 or newer**. It is not on PyPI yet, so install it from the repository.
+ForgetSafe needs **Python 3.10 or newer**. It is published on [PyPI](https://pypi.org/project/forgetsafe/).
 
 ## Install
 
 ```bash
-pip install "git+https://github.com/neuroxyz/forgetsafe"                 # core library
-pip install "forgetsafe[server] @ git+https://github.com/neuroxyz/forgetsafe"   # + REST API and CLI
+pip install forgetsafe              # core library
+pip install "forgetsafe[server]"    # + REST API and the forgetsafe command
+pip install "forgetsafe==0.1.0"     # pin a release
 ```
 
-A private repository needs your GitHub access (SSH key or token). Pin a release with `@v0.1.0` after the tag exists.
+To try an unreleased change, install from GitHub: `pip install "forgetsafe[server] @ git+https://github.com/neuroxyz/forgetsafe"`.
 
 From a local clone:
 
@@ -44,7 +45,7 @@ The core install is enough for the library with the built-in SQLite and numpy st
 | `dev` | pytest, ruff, mypy | development |
 | `all` | every extra except `bench`, `docs`, `dev` | trying everything |
 
-Combine them: `pip install "forgetsafe[server,st,qdrant] @ git+https://github.com/neuroxyz/forgetsafe"`.
+Combine them: `pip install "forgetsafe[server,st,qdrant]"`.
 
 ## Docker
 
