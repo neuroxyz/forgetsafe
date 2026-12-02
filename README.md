@@ -101,6 +101,16 @@ still holds the secret after either arm. Reproduce with `python -m benchmarks.ru
 
 Execution is write-ahead and idempotent, so an interrupted request resumes where it stopped; writers for that user wait, and derivations from forgotten items are rejected inside the database transaction.
 
+## Use it from Claude Code or Codex
+
+```bash
+pip install "forgetsafe[mcp]"
+claude mcp add forgetsafe -e FORGETSAFE_USER=you -- forgetsafe-mcp
+```
+
+The MCP server gives an agent `remember`, `recall`, `plan_forget` and `confirm_forget`. Deleting is two steps, a plan the person sees and then a confirmation.
+Tested against a real Claude Code session; see [docs/mcp.md](docs/mcp.md) for what it does not cover, such as the client's own transcript.
+
 ## Use cases
 
 Personal assistants, health apps (consent withdrawal), enterprise copilots, customer support, tutoring, poisoned-memory cleanup (remove a bad tool output and everything it influenced) and fact correction (`SupersedeScope`).

@@ -297,6 +297,18 @@ def lineage_cmd(item_id: str, tenant: Tenant = "default") -> None:
                 typer.echo(f"  {found[i].kind.value:12} {i}")
 
 
+@app.command("mcp")
+def mcp_cmd(tenant: Tenant = "default") -> None:
+    """Serve memory, recall and forget over MCP (stdio) for Claude Code, Codex and others."""
+    try:
+        from forgetsafe.server.mcp_server import main
+    except ModuleNotFoundError:
+        typer.echo('the MCP server needs its extra: pip install "forgetsafe[mcp]"', err=True)
+        raise typer.Exit(2) from None
+    os.environ["FORGETSAFE_TENANT"] = tenant
+    main()
+
+
 @app.command("compact")
 def compact_cmd(tenant: Tenant = "default") -> None:
     """Physically remove soft-deleted data from stores that need it."""

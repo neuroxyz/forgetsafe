@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- MCP server (`forgetsafe-mcp`, `forgetsafe mcp`, extra `mcp`): `remember`, `end_session`, `recall`, `plan_forget`, `confirm_forget` and
+  `get_certificate` over stdio, for Claude Code, Codex and other MCP clients. Deleting takes a plan and then a confirmation, and plans and
+  certificates carry no memory text. `plan_forget` adds the source message of any fact it is given, so the information does not stay in the store.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

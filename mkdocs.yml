@@ -35,6 +35,7 @@ nav:
   - Scopes: scopes.md
   - Stores: stores.md
   - Backups: backups.md
+  - MCP server: mcp.md
   - Integrations:
       - Overview: integrations/index.md
       - Mem0: integrations/mem0.md

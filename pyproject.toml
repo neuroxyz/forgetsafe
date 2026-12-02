@@ -34,6 +34,7 @@ Issues = "https://github.com/neuroxyz/forgetsafe/issues"
 
 [project.scripts]
 forgetsafe = "forgetsafe.server.cli:app"
+forgetsafe-mcp = "forgetsafe.server.mcp_server:main"
 
 [project.optional-dependencies]
 faiss = ["faiss-cpu"]
@@ -42,11 +43,12 @@ qdrant = ["qdrant-client>=1.16,<1.19"]
 pgvector = ["pgvector", "psycopg[binary]"]
 st = ["sentence-transformers"]
 server = ["fastapi", "uvicorn", "typer"]
+mcp = ["mcp>=2,<3"]
 mem0 = ["mem0ai"]
 # The Python server package needs 3.11+; on 3.10 the name resolves to an unrelated binary.
 letta = ["letta>=0.16,<0.17; python_version >= '3.11'", "asyncpg; python_version >= '3.11'", "pgvector; python_version >= '3.11'", "pg8000; python_version >= '3.11'", "psycopg2-binary; python_version >= '3.11'"]
 langgraph = ["langgraph"]
-all = ["forgetsafe[faiss,chroma,qdrant,pgvector,st,server,mem0,letta,langgraph]"]
+all = ["forgetsafe[faiss,chroma,qdrant,pgvector,st,server,mcp,mem0,letta,langgraph]"]
 bench = ["matplotlib"]
 docs = ["mkdocs-material", "mkdocstrings[python]", "pymdown-extensions<12"]
 dev = ["pytest", "pytest-asyncio", "hypothesis", "ruff", "mypy", "coverage", "httpx"]
@@ -76,7 +78,7 @@ python_version = "3.10"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["fastapi", "fastapi.*", "uvicorn", "typer", "typer.*", "rapidfuzz", "rapidfuzz.*", "faiss", "chromadb", "chromadb.*", "qdrant_client", "qdrant_client.*", "pgvector", "pgvector.*", "psycopg", "psycopg.*", "sentence_transformers", "mem0", "mem0.*", "langgraph", "langgraph.*", "langchain_core", "langchain_core.*", "letta", "letta.*", "matplotlib", "matplotlib.*"]
+module = ["fastapi", "fastapi.*", "uvicorn", "typer", "typer.*", "rapidfuzz", "rapidfuzz.*", "faiss", "chromadb", "chromadb.*", "qdrant_client", "qdrant_client.*", "pgvector", "pgvector.*", "psycopg", "psycopg.*", "sentence_transformers", "mem0", "mem0.*", "langgraph", "langgraph.*", "langchain_core", "langchain_core.*", "letta", "letta.*", "matplotlib", "matplotlib.*", "mcp", "mcp.*"]
 ignore_missing_imports = true
 
 # These modules wrap third-party libraries that may or may not be installed; with them
@@ -89,7 +91,7 @@ disallow_subclassing_any = false
 
 # FastAPI and Typer decorators are untyped when those extras are not installed
 [[tool.mypy.overrides]]
-module = ["forgetsafe.server.api", "forgetsafe.server.cli", "test_server_api", "test_server_cli", "test_server_logs"]
+module = ["forgetsafe.server.api", "forgetsafe.server.cli", "forgetsafe.server.mcp_server", "test_mcp_server", "test_server_api", "test_server_cli", "test_server_logs"]
 disallow_untyped_decorators = false
 warn_unused_ignores = false
 warn_return_any = false

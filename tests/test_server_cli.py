@@ -109,3 +109,15 @@ def test_backups_commands_and_recheck(home: Path) -> None:
     done = run("recheck", data["request_id"]).output
     assert "VERIFIED" in done and "PENDING" not in done
     assert "nothing changed" in run("recheck").output
+
+
+def test_mcp_command_explains_the_missing_extra(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    for name in ("mcp", "mcp.server.mcpserver"):
+        monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.delitem(sys.modules, "forgetsafe.server.mcp_server", raising=False)
+    res = runner.invoke(app, ["mcp"])
+    assert res.exit_code == 2 and "forgetsafe[mcp]" in res.output

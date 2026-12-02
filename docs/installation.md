@@ -37,6 +37,7 @@ The core install is enough for the library with the built-in SQLite and numpy st
 | Extra | Adds | Use it for |
 |---|---|---|
 | `server` | FastAPI, uvicorn, Typer | REST API and the `forgetsafe` command |
+| `mcp` | the MCP SDK | the [MCP server](mcp.md) for Claude Code, Codex and other clients |
 | `st` | sentence-transformers | a real local embedder |
 | `faiss`, `chroma`, `qdrant`, `pgvector` | the vector store client | that backend |
 | `mem0`, `letta`, `langgraph` | the framework | its [integration](integrations/index.md) (`letta` needs Python 3.11+) |
