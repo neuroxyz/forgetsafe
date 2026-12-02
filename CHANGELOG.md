@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-02
 
 ### Added
 - MCP server (`forgetsafe-mcp`, `forgetsafe mcp`, extra `mcp`): `remember`, `end_session`, `recall`, `plan_forget`, `confirm_forget` and
