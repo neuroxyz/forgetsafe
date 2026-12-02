@@ -46,25 +46,26 @@ Agent memory is derived. A turn becomes a fact; facts feed a profile and summari
 
 ## ForgetBench results
 
-A seeded, fully synthetic benchmark (20 personas x 3 seeds, offline fakes; held-out calibration; 95% bootstrap CIs). Lower is better
-for leak, trace and over-deletion.
+A seeded, fully synthetic benchmark (20 personas x 3 fresh seeds, offline fakes; held-out calibration; 95% bootstrap CIs). Lower is better
+for leak, trace and over-deletion. **This is not a real-model result**; the real-model harness is `python -m benchmarks.real`.
 
 | System | n | Leak rate | Trace rate | Retention | Over-deletion | LLM calls | Tokens | Wall s | Cert accuracy | False VERIFIED |
 |---|---|---|---|---|---|---|---|---|---|---|
-| B0 raw turns only | 360 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.50 [0.41, 0.60] | n/a | n/a |
-| B1 + direct vectors | 360 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.60 [0.50, 0.72] | n/a | n/a |
-| B2 + direct children | 360 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.79 [0.66, 0.93] | n/a | n/a |
-| B3 full input lineage, no rederivation | 360 | 24.0% [19.7, 28.5] | 81.4% [77.2, 85.3] | 96.6% [95.9, 97.3] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.92 [0.81, 1.05] | n/a | n/a |
-| ForgetSafe (same seeds) | 360 | 0.0% [0.0, 0.0] | 35.6% [30.8, 40.3] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 64.7 [61.4, 67.9] | 14970 [14386, 15598] | 4.93 [4.60, 5.27] | 69.2% [64.4, 73.9] | 0.0% [0.0, 0.0] |
-| ForgetSafe (native scope) | 360 | 16.7% [13.1, 20.6] | 35.6% [30.8, 40.3] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 62.9 [59.5, 66.2] | 14631 [14048, 15242] | 4.78 [4.48, 5.09] | 69.2% [64.4, 73.9] | 0.0% [0.0, 0.0] |
+| B0 raw turns only | 360 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.32 [0.27, 0.38] | n/a | n/a |
+| B1 + direct vectors | 360 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.42 [0.35, 0.49] | n/a | n/a |
+| B2 + direct children | 360 | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.54 [0.45, 0.62] | n/a | n/a |
+| B3 full input lineage, no rederivation | 360 | 25.1% [21.0, 29.7] | 80.3% [76.1, 84.2] | 96.2% [95.4, 96.9] | 0.0% [0.0, 0.0] | 0.0 [0.0, 0.0] | 0 [0, 0] | 0.63 [0.55, 0.72] | n/a | n/a |
+| ForgetSafe (same seeds) | 360 | 0.0% [0.0, 0.0] | 0.0% [0.0, 0.0] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 64.7 [61.4, 68.1] | 15014 [14396, 15619] | 3.61 [3.36, 3.87] | 67.2% [62.5, 72.2] | 0.0% [0.0, 0.0] |
+| ForgetSafe (native scope) | 360 | 0.0% [0.0, 0.0] | 16.7% [13.1, 20.6] | 100.0% [100.0, 100.0] | 0.0% [0.0, 0.0] | 65.2 [62.0, 68.5] | 14941 [14333, 15508] | 3.65 [3.41, 3.90] | 67.5% [62.5, 72.2] | 0.0% [0.0, 0.0] |
+| ForgetSafe (natural language, matched candidates accepted) | 60 | 0.0% [0.0, 0.0] | 0.0% [0.0, 0.0] | 97.7% [96.5, 98.8] | 2.3% [1.2, 3.5] | 55.1 [53.0, 57.5] | 18601 [17598, 19718] | 2.58 [2.42, 2.74] | 98.3% [95.0, 100.0] | 0.0% [0.0, 0.0] |
 
 ![Leak rate against retention](docs/assets/leak_vs_retention.png)
 
 Deleting raw text (B0), plus its vectors (B1), plus direct children (B2) leaves every forgotten fact answerable. Following input lineage
-only (B3) still leaks through context-only contamination. ForgetSafe leaked nothing and never certified a deletion that was not clean
-(0 false `VERIFIED` in 720 certificates), but its certificates were `FAILED` on many clean deletions (69% agreement with ground truth) because the
-embedding-similarity signal is degenerate with the offline fake embedder. These numbers use fakes, not a real model; see
-[KNOWN_LIMITATIONS.md](benchmarks/KNOWN_LIMITATIONS.md) for every failure, including two verifier bugs found and fixed along the way.
+only (B3) still leaks 25% through context-only contamination. ForgetSafe leaked nothing and never certified a deletion that was not clean
+(0 false `VERIFIED` in 780 certificates). Its certificates are stricter than the benchmark's gold label (67% agreement): they flag retained
+restatements and copies of forgotten wording that the gold label ignores. See [docs/benchmarks.md](docs/benchmarks.md) and
+[KNOWN_LIMITATIONS.md](benchmarks/KNOWN_LIMITATIONS.md) for every failure, including the verifier bugs found and fixed along the way.
 
 Library delete API versus the same library wrapped by ForgetSafe:
 

@@ -116,3 +116,13 @@ def test_external_adapter_skips_without_data_and_runs_with_it(
     res = external.run_external()
     assert res is not None and res["cases"] == 1
     assert res["leak_rate"]["B0"] == 1.0 and res["leak_rate"]["FS"] == 0.0
+
+
+def test_natural_language_with_candidates_accepted(tmp_path: Path) -> None:
+    p = generate_persona(7, 0, *SMALL)
+    samples = run_persona((p, str(tmp_path), 0.9, "Return JSON", ["FSC"]))
+    assert {s["scope"] for s in samples} == {"natural_language"}
+    (s,) = samples
+    assert "error" not in s and s["asked_confirmation"] == 1.0
+    assert s["cand_recall"] == 1.0 and 0.0 < s["cand_precision"] <= 1.0
+    assert s["leak_rate"] == 0.0 and s["certificate"] is not None and not s.get("false_verified")

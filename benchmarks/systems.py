@@ -6,6 +6,7 @@ B2  raw turns + all direct children (one hop, input lineage only)
 B3  full input lineage, no context lineage, no rederivation (delete everything downstream)
 FS  ForgetSafe: input + context lineage + rederivation, given the same seed items
 FSN ForgetSafe with the request's native scope (exercises resolution, incl. natural language and supersede)
+FSC natural-language requests only: a user accepts the candidates the system itself rates as matches
 
 All baselines receive exactly the same seed items, so differences come from what is
 deleted downstream of them, not from how the request was resolved.
@@ -22,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmarks.gen import Persona, Request
-from forgetsafe.forget.execute import ForgetResult, forget
+from forgetsafe.forget.execute import ForgetResult, confirm, forget
 from forgetsafe.forget.resolve import (
     ForgetReason,
     ForgetRequest,
@@ -46,14 +47,32 @@ from forgetsafe.testing.fake_llm import FakeLLM
 
 TENANT = "bench"
 USER = "u"
-SYSTEMS = ["B0", "B1", "B2", "B3", "FS", "FSN"]
+# the classifier caps candidates it judged not to match at this confidence
+REJECTED_CONFIDENCE = 0.4
+SYSTEMS = ["B0", "B1", "B2", "B3", "FS", "FSN", "FSC"]
+
+
+def default_llm() -> LLM:
+    """The offline fake, or a real endpoint when FORGETBENCH_LLM is ``model@base_url``."""
+    spec = os.environ.get("FORGETBENCH_LLM")
+    if not spec:
+        return FakeLLM()
+    from forgetsafe.pipeline.llm import OpenAICompatibleLLM
+
+    model, _, url = spec.partition("@")
+    return OpenAICompatibleLLM(
+        model,
+        base_url=url or "http://localhost:11434/v1",
+        api_key=os.environ.get("FORGETBENCH_API_KEY", ""),
+        timeout=900,
+    )
 
 
 class CountingLLM:
     """Wraps a model and counts calls and prompt characters (tokens are estimated as chars/4)."""
 
     def __init__(self, inner: LLM | None = None) -> None:
-        self.inner: LLM = inner or FakeLLM()
+        self.inner: LLM = inner or default_llm()
         self.model_id = self.inner.model_id
         self.calls = 0
         self.chars = 0
@@ -254,6 +273,44 @@ def forgetsafe(
     return Outcome(
         result=res, deleted=sum((res.report.deleted_by_kind if res.report else {}).values())
     )
+
+
+def forgetsafe_confirmed(
+    mg: MemoryGraph,
+    scope: Scope,
+    gold_turns: set[str],
+    verify_kwargs: dict[str, Any] | None = None,
+) -> tuple[Outcome, dict[str, float]]:
+    """Plan a natural-language request, accept the candidates rated as matches, then run it.
+
+    Returns the outcome and how well the proposed candidates match the gold turns.
+    """
+    request = ForgetRequest(
+        tenant_id=TENANT,
+        user_id=USER,
+        scope=scope,
+        reason=ForgetReason.OTHER,
+        requested_by="bench",
+        dry_run=True,
+    )
+    plan = forget(mg, request).plan
+    ids = [c["item_id"] for c in plan.candidates if c["confidence"] > REJECTED_CONFIDENCE]
+    turns: set[str] = set()
+    for item in mg.graph.get_items(ids).values():
+        sources = {item.id} | mg.graph.ancestors([item.id], include_context=False)
+        turns |= {i for i, x in mg.graph.get_items(sources).items() if x.kind is ItemKind.RAW_TURN}
+    hit = len(turns & gold_turns)
+    stats = {
+        "cand_precision": hit / len(turns) if turns else 0.0,
+        "cand_recall": hit / len(gold_turns) if gold_turns else 1.0,
+        "asked_confirmation": float(plan.needs_confirmation),
+    }
+    if not ids:
+        return Outcome(result=None, deleted=0), stats
+    res = confirm(mg, request.request_id, confirmed_item_ids=ids, verify_kwargs=verify_kwargs)
+    return Outcome(
+        result=res, deleted=sum((res.report.deleted_by_kind if res.report else {}).values())
+    ), stats
 
 
 def copy_persona(src: Path, dst: Path) -> None:

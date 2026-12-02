@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import multiprocessing
+import os
 import random
 import tempfile
 import time
@@ -26,6 +27,7 @@ from benchmarks.systems import (
     baseline,
     copy_persona,
     forgetsafe,
+    forgetsafe_confirmed,
     ingest,
     native_scope,
     open_persona,
@@ -80,11 +82,16 @@ def run_persona(args: tuple[Persona, str, float, str, list[str]]) -> list[dict[s
     info = ingest(persona, base / "base")
     rng = random.Random(f"eval-{persona.persona_id}")
     out: list[dict[str, Any]] = []
+    only = os.environ.get("FORGETBENCH_SCOPES", "").split()
     for req in persona.requests:
+        if only and req.scope not in only:
+            continue
         seeds_all = [info["turn_map"][t] for t in req.forget_turns]
         for system in systems:
-            if (system != "FSN" and req.scope == "supersede") or (
-                system == "FSN" and not req.forget_facts
+            if (
+                (system not in ("FSN", "FSC") and req.scope == "supersede")
+                or (system in ("FSN", "FSC") and not req.forget_facts)
+                or (system == "FSC" and req.scope != "natural_language")
             ):
                 continue
             run_dir = base / f"{req.scope}-{system}"
@@ -94,6 +101,7 @@ def run_persona(args: tuple[Persona, str, float, str, list[str]]) -> list[dict[s
             t0 = time.perf_counter()
             cert = None
             reasons: list[str] = []
+            extra: dict[str, float] = {}
             if system in ("B0", "B1", "B2", "B3"):
                 baseline(system)(mg, set(seeds_all))
             else:
@@ -106,7 +114,11 @@ def run_persona(args: tuple[Persona, str, float, str, list[str]]) -> list[dict[s
                     continue
                 kw = {"sim_threshold": tau, "judge_instruction": judge}
                 try:
-                    res = forgetsafe(mg, scope, kw)
+                    if system == "FSC":
+                        res, extra = forgetsafe_confirmed(mg, scope, set(seeds_all), kw)
+                    else:
+                        res = forgetsafe(mg, scope, kw)
+                        extra = {}
                     certificate = res.result.certificate if res.result else None
                     cert = certificate.status.value if certificate else None
                     reasons = list(certificate.status_reasons) if certificate else []
@@ -128,6 +140,7 @@ def run_persona(args: tuple[Persona, str, float, str, list[str]]) -> list[dict[s
                 "est_tokens": llm.chars // 4,
                 "wall_s": wall,
                 "cert_reasons": reasons,
+                **extra,
             }
             out.append(
                 _sample(
@@ -229,6 +242,9 @@ METRICS = [
     "lineage_bytes_per_item",
     "cert_correct",
     "false_verified",
+    "cand_precision",
+    "cand_recall",
+    "asked_confirmation",
 ]
 
 
@@ -257,6 +273,7 @@ def markdown(summary: dict[str, Any], calib: dict[str, Any], mode: str, seeds: l
         "B3": "B3 full input lineage, no rederivation",
         "FS": "ForgetSafe (same seeds)",
         "FSN": "ForgetSafe (native scope)",
+        "FSC": "ForgetSafe (natural language, matched candidates accepted)",
     }
 
     def f(d: dict[str, Any], pct: bool = True, digits: int = 1) -> str:

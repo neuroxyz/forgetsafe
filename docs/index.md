@@ -17,7 +17,7 @@ from which (and which items were merely *visible* when something was produced), 
 * **Verification**: structural, content and behavioural checks, then an Ed25519-signed certificate whose status is never
   better than what was proven.
 
-Start with the [quickstart](quickstart.md), then read [concepts](concepts.md) and the [threat model](threat-model.md).
+Start with the [introduction](introduction.md) and the [architecture](architecture.md), then the [quickstart](quickstart.md), [concepts](concepts.md) and the [threat model](threat-model.md).
 What the benchmark shows, and what it does not, is on the [benchmark](benchmarks.md) and [limitations](limitations.md) pages.
 
 !!! note
